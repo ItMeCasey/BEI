@@ -325,7 +325,7 @@ public final class Ui {
         g.outline(x - 4, y - 4, width + 8, height + 8, borderColor);
         int textY = y;
         if (icon != null) {
-            g.item(icon, x, y);
+            stack(g, icon, x, y);
             g.text(font, lines.get(0), x + 22, y + 4, nameColor, shadow());
             if (lines.size() > 1 || extraHeight > 0) {
                 g.fill(x, y + 19, x + width, y + 20, borderColor);
@@ -391,6 +391,13 @@ public final class Ui {
             return (net.minecraft.world.inventory.Slot) HOVERED_SLOT.get(screen);
         } catch (IllegalAccessException e) {
             return null;
+        }
+    }
+
+    /** An item stack in a slot, or the fluid's texture when the stack stands for a fluid. */
+    static void stack(GuiGraphicsExtractor g, net.minecraft.world.item.ItemStack stack, int x, int y) {
+        if (!FluidArt.draw(g, stack, x, y)) {
+            g.item(stack, x, y);
         }
     }
 }

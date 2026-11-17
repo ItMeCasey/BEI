@@ -72,6 +72,8 @@
   "bei.tip.transfer_unavailable": "Cannot fill the open screen",
   "bei.settings.theme": "Theme",
   "bei.category.all": "All",
+  "bei.category.fluids": "Fluids",
+  "bei.fluids": "fluids",
   "bei.settings.cheat_target": "Cheat items in",
   "bei.cheat.cursor": "Cursor",
   "bei.cheat.inventory": "Inventory",

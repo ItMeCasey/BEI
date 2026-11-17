@@ -107,7 +107,7 @@ final class Cheats {
         g.nextStratum();
         int x = mouseX + 2;
         int y = mouseY + 12;
-        g.item(shown, x, y);
+        Ui.stack(g, shown, x, y);
         if (heldCount > 1) {
             // The count is drawn by hand, smaller than the game's and always with a shadow.
             var font = Minecraft.getInstance().font;

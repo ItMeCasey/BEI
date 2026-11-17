@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.11.21, all ten builds (not released)
+
+A fluid list.
+
+- A water-drop button next to the gear switches the browser to the fluid list: every source fluid the game has (vanilla and other mods') with its name and its texture, searchable by name, id and `@mod`. In cheat mode a click gives the fluid's bucket.
+- Fluid ingredients in recipe cards, whether from the JEI bridge or a plugin using `FluidStacks.of(fluid, amount)` in `bei-api`, are drawn as the fluid's texture instead of a bucket. The stack is still a named bucket carrying a marker, so everything else keeps working.
+
 ## 2026.11.20, all ten builds
 
 The sort order is a real setting now.

@@ -207,6 +207,7 @@ public final class ItemIndex {
             }
         }
         if (mine == generation.get()) {
+            FluidIndex.rebuild();
             entries = List.copyOf(built);
             ready = true;
             Bei.LOGGER.info("Indexed {} items in {} ms", built.size(), (System.nanoTime() - start) / 1_000_000);

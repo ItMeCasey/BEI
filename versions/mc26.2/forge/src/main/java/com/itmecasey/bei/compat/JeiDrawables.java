@@ -31,7 +31,9 @@ final class JeiDrawables {
     }
 
     static void item(Object g, ItemStack stack, int x, int y) {
-        ((GuiGraphicsExtractor) g).item(stack, x, y);
+        if (!com.itmecasey.bei.client.FluidArt.draw((GuiGraphicsExtractor) g, stack, x, y)) {
+            ((GuiGraphicsExtractor) g).item(stack, x, y);
+        }
     }
 
     /** A GUI sprite (from the game's GUI atlas) stretched to the area. */

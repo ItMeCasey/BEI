@@ -76,7 +76,9 @@ public final class Draw {
     }
 
     public void item(ItemStack stack, int x, int y) {
-        graphics.renderItem(stack, x, y);
+        if (!FluidArt.draw(graphics, stack, x, y)) {
+            graphics.renderItem(stack, x, y);
+        }
     }
 
     public void itemDecorations(Font font, ItemStack stack, int x, int y) {

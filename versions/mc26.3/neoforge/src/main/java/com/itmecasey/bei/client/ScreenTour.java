@@ -85,7 +85,95 @@ final class ScreenTour {
         wait = next == null ? 0 : next.delay();
     }
 
+    /** {@code BEI_SCREENS=cheat}: only the cheat and fluid checks (real clicks on the browser grid), not the whole tour. */
+    private static final boolean CHEAT_ONLY = "cheat".equals(System.getenv("BEI_SCREENS"));
+
+
+    private static void realClick(int index) {
+        int[] at = BrowserPanel.cellCenter(index);
+        Minecraft game = Minecraft.getInstance();
+        if (at == null || !(game.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)) {
+            Bei.LOGGER.warn("BEI-SCR no cell {} to click", index);
+            return;
+        }
+        boolean used = BrowserPanel.mouseClicked(screen, new net.minecraft.client.input.MouseButtonEvent(at[0], at[1],
+                new net.minecraft.client.input.MouseButtonInfo(0, 0)));
+        Bei.LOGGER.info("BEI-SCR clicked cell {} at {},{} used={}", index, at[0], at[1], used);
+    }
+
+    private static void logBuckets(String label) {
+        var player = Minecraft.getInstance().player;
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            var stack = player.getInventory().getItem(i);
+            if (!stack.isEmpty()) {
+                text.append(stack.getCount()).append("x ").append(stack.getItem()).append(" [").append(stack.getHoverName().getString()).append("] ");
+            }
+        }
+        Bei.LOGGER.info("BEI-SCR inventory {}: {}", label, text);
+    }
+
+    private static void planCheat() {
+        then(0, () -> {
+            server("time set noon", "weather clear", "clear @p");
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            BeiConfig.setCheatTarget(BeiConfig.CheatTarget.INVENTORY);
+            game.gui.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> BrowserPanel.search("&minecraft:bucket"));
+        then(20, () -> {
+            Cheats.toggle();
+            logBuckets("before");
+        });
+        then(10, () -> realClick(0));
+        then(30, () -> logBuckets("after empty bucket click"));
+        shoot("cheat_bucket", SETTLE);
+        then(2, () -> BrowserPanel.search("&minecraft:water_bucket"));
+        then(20, () -> realClick(0));
+        then(30, () -> logBuckets("after water bucket click"));
+        then(2, () -> BrowserPanel.search("bucket"));
+        shoot("bucket_search", SETTLE);
+
+        // The held way: the click holds the item, a click on a slot places it.
+        then(2, () -> {
+            server("clear @p");
+            BeiConfig.setCheatTarget(BeiConfig.CheatTarget.CURSOR);
+            BrowserPanel.search("&minecraft:bucket");
+        });
+        then(20, () -> realClick(0));
+        then(10, () -> {
+            var game = Minecraft.getInstance();
+            var menu = game.player.containerMenu;
+            net.minecraft.world.inventory.Slot slot = menu.slots.get(menu.slots.size() - 1);
+            Bei.LOGGER.info("BEI-SCR holding={} slot={}", Cheats.holding(), slot.index);
+            Cheats.place(menu.containerId, slot, false);
+        });
+        then(30, () -> logBuckets("after holding an empty bucket and placing it"));
+
+        // The fluid list.
+        then(2, () -> {
+            Cheats.toggle();
+            BrowserPanel.showFluids(true);
+            BrowserPanel.search("");
+            Bei.LOGGER.info("BEI-SCR fluids listed: {}", com.itmecasey.bei.index.FluidIndex.entries().stream().map(e -> e.id + "=" + e.nameLower).toList());
+        });
+        shoot("fluids_list", 30);
+        then(2, () -> BrowserPanel.search("water"));
+        shoot("fluids_water", SETTLE);
+        then(2, () -> BrowserPanel.search("lava"));
+        shoot("fluids_lava", SETTLE);
+        then(2, () -> BrowserPanel.showFluids(false));
+    }
+
     private static void plan() {
+        if (CHEAT_ONLY) {
+            planCheat();
+            return;
+        }
         then(0, () -> {
             server("time set noon", "weather clear", "clear @p", "give @p minecraft:oak_planks 8", "give @p minecraft:iron_ingot 12",
                     "give @p minecraft:stick 6", "give @p minecraft:coal 8", "give @p minecraft:diamond 3",

@@ -4,6 +4,7 @@ import com.itmecasey.bei.BeiConfig;
 import com.itmecasey.bei.compat.GhostTarget;
 import com.itmecasey.bei.compat.JeiHooks;
 import com.itmecasey.bei.client.Groups.Cell;
+import com.itmecasey.bei.index.FluidIndex;
 import com.itmecasey.bei.index.ItemEntry;
 import com.itmecasey.bei.index.ItemIndex;
 import com.itmecasey.bei.index.RecipeIndex;
@@ -52,6 +53,8 @@ public final class BrowserPanel {
     private static volatile int matchCount;
     private static volatile boolean dirty = true;
     private static @Nullable Category category;
+    /** Whether the grid lists fluids (the fluid button of the tray) instead of items. */
+    private static boolean fluidMode;
     private static int scroll;
     private static boolean barDragging;
     private static int lastTotalRows;
@@ -159,7 +162,7 @@ public final class BrowserPanel {
         bookY = gridY + rows * CELL + 4;
         searchY = gridY + rows * CELL + 6 + bookRow;
         panelH = searchY + 24 - panelY;
-        searchW = panelW - 12 - 22;
+        searchW = panelW - 12 - 42;
     }
 
     // ---- searching ------------------------------------------------------------------------------
@@ -168,6 +171,22 @@ public final class BrowserPanel {
         int mine = SEARCH_GENERATION.incrementAndGet();
         String text = query;
         Category chosen = category;
+        if (fluidMode) {
+            // The fluid list: fluids matched by name, id and @mod, no groups and no hidden items (those work on items).
+            List<ItemEntry> fluids = FluidIndex.entries();
+            SEARCHER.execute(() -> {
+                List<ItemEntry> found = Search.filter(fluids, text, null);
+                List<Cell> cells = new java.util.ArrayList<>(found.size());
+                for (ItemEntry entry : found) {
+                    cells.add(new Cell(entry, null, false));
+                }
+                if (mine == SEARCH_GENERATION.get()) {
+                    matchCount = found.size();
+                    results = cells;
+                }
+            });
+            return;
+        }
         List<ItemEntry> source = ItemIndex.entries();
         SEARCHER.execute(() -> {
             Groups.Resolved resolved = Groups.resolve(source);
@@ -187,6 +206,19 @@ public final class BrowserPanel {
                 results = cells;
             }
         });
+    }
+
+    /** The screen position of the center of the search box (used by the screenshot tour). */
+    public static int[] searchCenter() {
+        return new int[] {panelX + 14 + (searchW - 16) / 2, searchY + 9};
+    }
+
+    /** Switches the grid between the item list and the fluid list (used by the screenshot tour). */
+    public static void showFluids(boolean on) {
+        fluidMode = on;
+        category = null;
+        scroll = 0;
+        dirty = true;
     }
 
     /** Sets the search text, as if typed (used by the screenshot tour). */
@@ -240,7 +272,7 @@ public final class BrowserPanel {
         if (!shown) {
             return;
         }
-        if (dirty || (ItemIndex.ready() && results.isEmpty() && query.isEmpty() && category == null)) {
+        if (dirty || (ItemIndex.ready() && results.isEmpty() && query.isEmpty() && category == null && !fluidMode)) {
             dirty = false;
             refreshResults();
         }
@@ -249,7 +281,7 @@ public final class BrowserPanel {
         }
 
         List<Cell> list = results;
-        String status = ItemIndex.ready() ? matchCount + " " + I18n.get("bei.items") : I18n.get("bei.loading");
+        String status = ItemIndex.ready() ? matchCount + " " + I18n.get(fluidMode ? "bei.fluids" : "bei.items") : I18n.get("bei.loading");
         if (ItemIndex.ready() && query.contains("$") && ItemIndex.tooltipProgress() < 1F) {
             status += "  ·  " + I18n.get("bei.reading_tooltips") + " " + (int) (ItemIndex.tooltipProgress() * 100) + "%";
         }
@@ -264,7 +296,7 @@ public final class BrowserPanel {
             for (int i = 0; i <= all.length && i < Math.max(cols, 1); i++) {
                 int x = trayX + i * CELL;
                 Category entry = i == 0 ? null : all[i - 1];
-                boolean active = entry == category;
+                boolean active = !fluidMode && entry == category;
                 boolean hover = Ui.in(mouseX, mouseY, x, trayY, 18, 18);
                 if (active || hover) {
                     Ui.round(graphics, x - 1, trayY - 1, 20, 20, active ? Ui.accentSoft() : Ui.cardHover());
@@ -323,7 +355,7 @@ public final class BrowserPanel {
                         hover = stack;
                     }
                 }
-                graphics.item(stack, x + 1, y + 1);
+                Ui.stack(graphics, stack, x + 1, y + 1);
                 if (EditMode.on() && !cell.isGroup() && EditMode.hidden(cell.item().id)) {
                     graphics.fill(x, y, x + CELL, y + CELL, 0x80B71C1C);
                 }
@@ -347,7 +379,7 @@ public final class BrowserPanel {
                     Ui.round(graphics, x, bookY, CELL, CELL, Ui.accentSoft());
                     hover = mark.stack;
                 }
-                graphics.item(mark.stack, x + 1, bookY + 1);
+                Ui.stack(graphics, mark.stack, x + 1, bookY + 1);
             }
         }
         if (totalRows > rows) {
@@ -369,6 +401,10 @@ public final class BrowserPanel {
                 : SettingsPopup.isOpen() ? Ui.accent() : overGear ? Ui.cardHover() : Ui.card();
         Ui.round(graphics, gearX, searchY, 18, 18, gearColor);
         Ui.gear(graphics, gearX + 4, searchY + 4, Ui.text());
+        int fluidX = gearX - 20;
+        boolean overFluid = Ui.in(mouseX, mouseY, fluidX, searchY, 18, 18);
+        Ui.round(graphics, fluidX, searchY, 18, 18, fluidMode ? Ui.accentSoft() : overFluid ? Ui.cardHover() : Ui.card());
+        Ui.stack(graphics, com.itmecasey.bei.api.FluidStacks.of(net.minecraft.world.level.material.Fluids.WATER, 0), fluidX + 1, searchY + 1);
 
         if (GroupTip.render(graphics, font, hoverGroup, mouseX, mouseY)) {
             // The group tooltip is drawn.
@@ -376,6 +412,8 @@ public final class BrowserPanel {
             Ui.tip(graphics, font, hover, mouseX, mouseY);
         } else if (trayTip != null) {
             Ui.tip(graphics, font, trayTip, mouseX, mouseY);
+        } else if (overFluid) {
+            Ui.tip(graphics, font, Component.translatable("bei.category.fluids"), mouseX, mouseY);
         } else if (overGear) {
             Ui.tip(graphics, font, Component.translatable("bei.settings.title"), mouseX, mouseY);
         }
@@ -457,7 +495,7 @@ public final class BrowserPanel {
             for (GhostTarget target : ghostTargets) {
                 graphics.fill(target.x(), target.y(), target.x() + target.width(), target.y() + target.height(), 0x6600C000);
             }
-            graphics.item(ghostStack, frameMouseX - 8, frameMouseY - 8);
+            Ui.stack(graphics, ghostStack, frameMouseX - 8, frameMouseY - 8);
             return;
         }
         ghostActive = false;
@@ -529,6 +567,14 @@ public final class BrowserPanel {
             }
             return false;
         }
+        if (Ui.in(x, y, panelX + panelW - 6 - 18 - 20, searchY, 18, 18)) {
+            box.setFocused(false);
+            fluidMode = !fluidMode;
+            category = null;
+            scroll = 0;
+            dirty = true;
+            return true;
+        }
         if (Ui.in(x, y, panelX + panelW - 6 - 18, searchY, 18, 18)) {
             box.setFocused(false);
             if ((event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
@@ -556,6 +602,7 @@ public final class BrowserPanel {
         if (BeiConfig.tagTray() && y >= trayY && y < trayY + 18 && x >= trayX
                 && x < trayX + Math.min(Category.values().length + 1, Math.max(cols, 1)) * CELL) {
             int index = (int) ((x - trayX) / CELL);
+            fluidMode = false;
             category = index == 0 ? null : Category.values()[index - 1];
             scroll = 0;
             dirty = true;
@@ -593,6 +640,10 @@ public final class BrowserPanel {
             if (event.button() == 0) {
                 EditMode.flip(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
+            return;
+        }
+        if (com.itmecasey.bei.api.FluidStacks.fluidOf(stack) != null && stack.getItem() == net.minecraft.world.item.Items.BUCKET) {
+            // A fluid without a bucket: there is no item to give and no recipe for the empty bucket to show.
             return;
         }
         if (Cheats.enabled() && event.button() == 0) {

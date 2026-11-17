@@ -100,7 +100,7 @@ final class GroupTip {
             if (shown.get(i) == hoveredItem) {
                 Ui.round(g, x, y, CELL, CELL, Ui.accentSoft());
             }
-            g.item(shown.get(i).stack, x + 1, y + 1);
+            Ui.stack(g, shown.get(i).stack, x + 1, y + 1);
         }
         int textY = gridY + rows * CELL + 1;
         if (more) {

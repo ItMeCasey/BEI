@@ -630,7 +630,7 @@ public final class RecipePopup {
     }
 
     private static void item(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y) {
-        g.item(stack, x, y);
+        Ui.stack(g, stack, x, y);
         g.itemDecorations(font, stack, x, y);
         HITS.add(new Hit(x, y, stack));
     }

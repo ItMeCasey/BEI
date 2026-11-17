@@ -1899,11 +1899,7 @@ public final class JeiBridge {
             if (value.getClass().getSimpleName().equals("FluidStack")) {
                 Object fluid = value.getClass().getMethod("getFluid").invoke(value);
                 long amount = ((Number) value.getClass().getMethod("getAmount").invoke(value)).longValue();
-                Object display = value.getClass().getMethod("getDisplayName").invoke(value);
-                String name = display instanceof Component component ? component.getString() : String.valueOf(fluid);
-                net.minecraft.world.item.Item bucket = ((net.minecraft.world.level.material.Fluid) fluid).getBucket();
-                ItemStack stack = new ItemStack(bucket == net.minecraft.world.item.Items.AIR ? net.minecraft.world.item.Items.BUCKET : bucket);
-                return named(stack, Component.literal(amount > 0 ? name + " (" + amount + " mB)" : name));
+                return com.itmecasey.bei.api.FluidStacks.of((net.minecraft.world.level.material.Fluid) fluid, amount);
             }
             for (Map.Entry<IIngredientType<?>, Object> entry : HELPERS.entrySet()) {
                 if (entry.getKey().getIngredientClass().isInstance(value)) {
@@ -1966,21 +1962,9 @@ public final class JeiBridge {
         });
     }
 
-    /** A fluid as its bucket, named with the fluid and the amount. */
+    /** A fluid as a stack that BEI draws as the fluid's texture, named with the fluid and the amount. */
     static ItemStack fluidBucket(net.minecraft.world.level.material.Fluid fluid, long amount) {
-        net.minecraft.world.item.Item bucket = fluid.getBucket();
-        ItemStack stack = new ItemStack(bucket == net.minecraft.world.item.Items.AIR ? net.minecraft.world.item.Items.BUCKET : bucket);
-        String name = net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluid).getPath();
-        try {
-            Object type = fluid.getClass().getMethod("getFluidType").invoke(fluid);
-            Object description = type.getClass().getMethod("getDescription").invoke(type);
-            if (description instanceof Component component) {
-                name = component.getString();
-            }
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            // The fluid keeps its registry name.
-        }
-        return named(stack, Component.literal(amount > 0 ? name + " (" + amount + " mB)" : name));
+        return com.itmecasey.bei.api.FluidStacks.of(fluid, amount);
     }
 
     private static ItemStack named(ItemStack stack, Component name) {

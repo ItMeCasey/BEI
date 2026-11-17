@@ -610,6 +610,11 @@ public final class RecipePopup {
         }
     }
 
+    /** The screen position of the center of the first item slot a recipe card drew (used by the screenshot tour), or null. */
+    static int[] firstSlotCenter() {
+        return HITS.isEmpty() ? null : new int[] {HITS.get(0).x() + 8, HITS.get(0).y() + 8};
+    }
+
     private static void slotBox(GuiGraphicsExtractor g, int x, int y) {
         if (BeiConfig.slotBackground()) {
             Ui.round(g, x - 1, y - 1, 18, 18, Ui.field());
@@ -618,7 +623,7 @@ public final class RecipePopup {
     }
 
     private static void item(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y) {
-        g.item(stack, x, y);
+        Ui.stack(g, stack, x, y);
         g.itemDecorations(font, stack, x, y);
         HITS.add(new Hit(x, y, stack));
     }
