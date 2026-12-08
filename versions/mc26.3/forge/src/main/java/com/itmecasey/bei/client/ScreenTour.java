@@ -270,7 +270,7 @@ final class ScreenTour {
             RecipePopup.close();
             BeiConfig.setTheme("bei:dark");
             Cheats.toggle();
-            Cheats.give(Items.DIAMOND, false);
+            Cheats.give(Items.DIAMOND.getDefaultInstance(), false);
             moveMouse(300, 150);
         });
         shoot("cheat_mode", SETTLE);

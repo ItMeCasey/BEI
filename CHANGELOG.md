@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026.12.1, all ten builds (not released)
+
+Cheat mode gives the entry you clicked, the recipe popup shows the recipes of that exact entry, and it no longer closes on an outside click.
+
+- An entry that differs from the item's default stack by its data (a Barely Tinkered part or tool with its material, a potion, an enchanted book, any mod's variants) used to give the plain default item when clicked in cheat mode. The request now carries the clicked stack's data, and the server creates exactly that stack. Holding a variant and placing it in a slot keeps the data too, and two variants of one item are held and stacked separately.
+- A new optional message, `give_stack`, carries the data (the game's own stack codec on 1.21.1 and later, the item's NBT tag on 1.20.1) as a block of at most 8 KiB. If the data cannot be written, is too large or cannot be read on the server, or does not match the item, the plain item is given as before.
+- The server checks are unchanged: creative mode, game master permission, or the owner of a private singleplayer world, and the slot and menu checks. Nothing is decoded for a player who is not allowed.
+- An old client sends the old `give` message, which a new server still takes. A new client talking to a server that did not announce `give_stack` sends the old message too. Fluid entries still give the fluid's plain bucket.
+- Recipes of a variant: clicking a variant entry (components differ from the item's default stack: one part of Barely Tinkered's `modular_part`, a potion, an enchanted book) now shows only the recipes that make (or, for Uses, use) that exact stack, matched by item and data. A plain entry keeps every recipe of its item, and an item whose recipes only exist as default stacks still shows them all. The recipe index itself stays keyed by item; `RecipeIndex.producing(ItemStack)` and `using(ItemStack)` narrow its answer. The Master Project planner still picks recipes by item (a recipe chosen on a card is pinned by its id as before).
+- The recipe popup stays open when you click outside it. Escape or its close button closes it; a click on an item in the list replaces what it shows (Back returns), and a click on the game screen behind it does nothing. Escape now closes it in one press, where it used to step back through the history first (Backspace and the left arrow still go back). Keys that are not Escape, Back, Forward or an item hotkey are not taken by the popup.
+- A station tab's tooltip names the station. A category that gives no title (Barely Tinkered's) now uses its station item's name, then its id, instead of showing only the recipe count.
+- Nothing behind the recipe popup reacts while the mouse is over it: the game screen's own slot tooltip is cancelled there, and the item browser's hover is only switched off under the popup, so the list still shows its tooltips beside it.
+- The recipe popup's title is the clicked entry's own name (a variant's, not the item's default stack's), and a recipe that the server synced and a plugin card also describes (same id) is listed once, as the plugin's card, instead of twice.
+- Bookmarks tell variants apart: a bookmark on a part, potion or enchanted book keeps the stack's data (saved as the item id plus the encoded stack), so two variants of one item are two bookmarks. A plain item keeps its old plain-id bookmark, so existing saved bookmarks still work. The JEI bridge still bookmarks by item id.
+
 ## 2026.11.21, all ten builds (not released)
 
 A fluid list.

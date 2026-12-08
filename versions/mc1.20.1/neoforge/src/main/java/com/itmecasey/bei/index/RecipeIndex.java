@@ -44,6 +44,74 @@ public final class RecipeIndex {
         return byInput.getOrDefault(item, List.of());
     }
 
+    /**
+     * Whether a browser entry is a variant: the same item as its default stack but with other data (a part and its
+     * material, a potion, an enchanted book). Fluid entries are marked buckets and count as plain.
+     */
+    public static boolean isVariant(ItemStack stack) {
+        return !stack.isEmpty() && com.itmecasey.bei.api.FluidStacks.fluidOf(stack) == null
+                && !ItemStack.isSameItemSameTags(stack, stack.getItem().getDefaultInstance());
+    }
+
+    /** The recipes that make exactly this stack (item and data); a plain stack gets every recipe of its item. */
+    public static List<BeiRecipe> producing(ItemStack stack) {
+        List<BeiRecipe> all = producing(stack.getItem());
+        if (!isVariant(stack)) {
+            return all;
+        }
+        return forVariant(all, r -> anyMatch(r.outputs(), stack), r -> anyPatched(r.outputs(), stack.getItem()));
+    }
+
+    /** The recipes that use exactly this stack (item and data); a plain stack gets every recipe of its item. */
+    public static List<BeiRecipe> using(ItemStack stack) {
+        List<BeiRecipe> all = using(stack.getItem());
+        if (!isVariant(stack)) {
+            return all;
+        }
+        return forVariant(all, r -> r.inputs().stream().anyMatch(slot -> anyMatch(slot, stack)),
+                r -> r.inputs().stream().anyMatch(slot -> anyPatched(slot, stack.getItem())));
+    }
+
+    /**
+     * The recipes of an item narrowed to one variant: those that match it exactly. When none does and no recipe of the item
+     * is about specific data at all (its recipes only exist as default stacks), the whole list stays.
+     */
+    static <R> List<R> forVariant(List<R> recipes, java.util.function.Predicate<R> exact, java.util.function.Predicate<R> aboutData) {
+        List<R> matching = new ArrayList<>();
+        for (R recipe : recipes) {
+            if (exact.test(recipe)) {
+                matching.add(recipe);
+            }
+        }
+        if (!matching.isEmpty()) {
+            return matching;
+        }
+        for (R recipe : recipes) {
+            if (aboutData.test(recipe)) {
+                return List.of();
+            }
+        }
+        return recipes;
+    }
+
+    private static boolean anyMatch(List<ItemStack> stacks, ItemStack wanted) {
+        for (ItemStack stack : stacks) {
+            if (ItemStack.isSameItemSameTags(stack, wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyPatched(List<ItemStack> stacks, Item item) {
+        for (ItemStack stack : stacks) {
+            if (stack.getItem() == item && stack.hasTag()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Every recipe of one recipe type or card category (by id), each once. */
     public static List<BeiRecipe> ofType(String typeUid) {
         java.util.Map<String, BeiRecipe> found = new java.util.LinkedHashMap<>();

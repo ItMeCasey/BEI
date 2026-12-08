@@ -500,7 +500,7 @@ public final class BrowserPanel {
         }
         ghostActive = false;
         if (Math.hypot(frameMouseX - ghostFromX, frameMouseY - ghostFromY) < 4) {
-            RecipePopup.open(ghostStack.getItem(), false);
+            RecipePopup.open(ghostStack, false);
         } else {
             for (GhostTarget target : ghostTargets) {
                 if (target.contains(frameMouseX, frameMouseY)) {
@@ -634,6 +634,12 @@ public final class BrowserPanel {
         return true;
     }
 
+    /** For the screen tour: the stack in a grid cell (flattened index), or empty. */
+    static ItemStack debugCell(int index) {
+        List<Cell> list = results;
+        return index >= 0 && index < list.size() && !list.get(index).isGroup() ? list.get(index).item().stack : ItemStack.EMPTY;
+    }
+
     /** A click on an item: cheat mode gives it, otherwise recipes (left) or uses (right). */
     private static void itemClicked(ItemStack stack, MouseButtonEvent event) {
         if (EditMode.on()) {
@@ -647,9 +653,9 @@ public final class BrowserPanel {
             return;
         }
         if (Cheats.enabled() && event.button() == 0) {
-            Cheats.give(stack.getItem(), Minecraft.getInstance().hasShiftDown());
+            Cheats.give(stack, Minecraft.getInstance().hasShiftDown());
         } else if (event.button() == 0 || event.button() == 1) {
-            RecipePopup.open(stack.getItem(), event.button() == 1);
+            RecipePopup.open(stack, event.button() == 1);
         }
     }
 
@@ -681,15 +687,15 @@ public final class BrowserPanel {
             return false;
         }
         if (event.key() == GLFW.GLFW_KEY_A) {
-            Bookmarks.toggle(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            Bookmarks.toggle(Bookmarks.keyOf(stack));
             return true;
         }
         if (ClientInit.SHOW_RECIPES.matches(event)) {
-            RecipePopup.open(stack.getItem(), false);
+            RecipePopup.open(stack, false);
             return true;
         }
         if (ClientInit.SHOW_USES.matches(event)) {
-            RecipePopup.open(stack.getItem(), true);
+            RecipePopup.open(stack, true);
             return true;
         }
         if (ClientInit.SET_PROJECT.matches(event)) {

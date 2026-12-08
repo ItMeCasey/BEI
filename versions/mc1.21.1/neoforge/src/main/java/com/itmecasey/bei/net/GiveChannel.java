@@ -18,6 +18,7 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Cheat mode's request to the server: put this item in my inventory, or in this slot of the open
@@ -44,17 +45,44 @@ public final class GiveChannel {
         }
     }
 
+    /** Client to server: like {@link Give}, plus the clicked stack with its data as a capped block of bytes (see {@link StackData}). */
+    private record GiveStack(String item, int amount, int containerId, int slot, byte[] data) implements CustomPacketPayload {
+        static final CustomPacketPayload.Type<GiveStack> TYPE = new CustomPacketPayload.Type<>(Bei.id("give_stack"));
+        static final StreamCodec<FriendlyByteBuf, GiveStack> CODEC = StreamCodec.of(
+                (buf, give) -> {
+                    buf.writeUtf(give.item());
+                    buf.writeVarInt(give.amount());
+                    buf.writeVarInt(give.containerId());
+                    buf.writeVarInt(give.slot() + 1);
+                    buf.writeByteArray(give.data());
+                },
+                buf -> new GiveStack(buf.readUtf(256), buf.readVarInt(), buf.readVarInt(), buf.readVarInt() - 1,
+                        buf.readByteArray(StackData.MAX_BYTES)));
+
+        @Override
+        public CustomPacketPayload.Type<GiveStack> type() {
+            return TYPE;
+        }
+    }
+
     private GiveChannel() {
     }
 
     /** Registers the message; called from {@link Channels#register}. */
     static void register(PayloadRegistrar registrar) {
         registrar.playToServer(Give.TYPE, Give.CODEC, GiveChannel::onReceive);
+        registrar.playToServer(GiveStack.TYPE, GiveStack.CODEC, GiveChannel::onGiveStack);
     }
 
     private static void onReceive(Give give, IPayloadContext context) {
         if (context.player() instanceof ServerPlayer player) {
             handle(player, give);
+        }
+    }
+
+    private static void onGiveStack(GiveStack give, IPayloadContext context) {
+        if (context.player() instanceof ServerPlayer player && allowed(player)) {
+            handle(player, give.item(), give.amount(), give.containerId(), give.slot(), StackData.decode(give.data(), player.level().registryAccess()));
         }
     }
 
@@ -64,17 +92,39 @@ public final class GiveChannel {
     }
 
     /** Asks for items in the inventory (called by the client). */
-    public static void toInventory(Item item, int amount) {
-        send(item, amount, 0, -1);
+    public static void toInventory(ItemStack stack, int amount) {
+        send(stack, amount, 0, -1);
     }
 
     /** Asks for items in one slot of the open menu (called by the client). */
-    public static void toSlot(Item item, int amount, int containerId, int slot) {
-        send(item, amount, containerId, slot);
+    public static void toSlot(ItemStack stack, int amount, int containerId, int slot) {
+        send(stack, amount, containerId, slot);
     }
 
-    private static void send(Item item, int amount, int containerId, int slot) {
-        PacketDistributor.sendToServer(new Give(BuiltInRegistries.ITEM.getKey(item).toString(), amount, containerId, slot));
+    private static void send(ItemStack stack, int amount, int containerId, int slot) {
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        // An entry that is just the item's default stack goes the old way, and so does one the server cannot take.
+        byte[] data = !ItemStack.isSameItemSameComponents(stack, stack.getItem().getDefaultInstance()) && ClientAccess.hasStackChannel()
+                ? StackData.encode(stack, ClientAccess.registries()) : null;
+        if (data != null) {
+            PacketDistributor.sendToServer(new GiveStack(id, amount, containerId, slot, data));
+            return;
+        }
+        PacketDistributor.sendToServer(new Give(id, amount, containerId, slot));
+    }
+
+    /** Kept apart so a dedicated server never loads the client class. */
+    private static final class ClientAccess {
+        static net.minecraft.core.RegistryAccess registries() {
+            return net.minecraft.client.Minecraft.getInstance().level.registryAccess();
+        }
+
+        /** The server announced the give-with-data message (a singleplayer world always has it). */
+        static boolean hasStackChannel() {
+            net.minecraft.client.Minecraft game = net.minecraft.client.Minecraft.getInstance();
+            return game.getSingleplayerServer() != null
+                    || (game.getConnection() != null && game.getConnection().hasChannel(GiveStack.TYPE));
+        }
     }
 
     /** Creative players, game masters, and the owner of a private singleplayer world (cheat mode is their own switch). */
@@ -85,28 +135,33 @@ public final class GiveChannel {
     }
 
     private static void handle(ServerPlayer player, Give give) {
+        handle(player, give.item(), give.amount(), give.containerId(), give.slot(), null);
+    }
+
+    /** {@code template} is the clicked entry's stack (with its data) when the client sent it; null gives the plain item. */
+    private static void handle(ServerPlayer player, String itemId, int wanted, int containerId, int slotIndex, @Nullable ItemStack template) {
         if (player == null || !allowed(player)) {
             return;
         }
-        ResourceLocation id = ResourceLocation.tryParse(give.item());
+        ResourceLocation id = ResourceLocation.tryParse(itemId);
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) {
             return;
         }
-        int max = item.getDefaultInstance().getMaxStackSize();
-        int amount = Math.max(1, Math.min(give.amount(), max));
+        ItemStack stack = template != null && template.getItem() == item ? template.copy() : item.getDefaultInstance();
+        int max = stack.getMaxStackSize();
+        int amount = Math.max(1, Math.min(wanted, max));
         AbstractContainerMenu menu = player.containerMenu;
-        ItemStack stack = item.getDefaultInstance();
         stack.setCount(amount);
-        if (give.slot() < 0) {
+        if (slotIndex < 0) {
             if (!player.getInventory().add(stack) || !stack.isEmpty()) {
                 player.displayClientMessage(Component.translatable("bei.cheat.full"), true);
             }
         } else {
-            if (menu.containerId != give.containerId() || give.slot() >= menu.slots.size()) {
+            if (menu.containerId != containerId || slotIndex >= menu.slots.size()) {
                 return;
             }
-            Slot slot = menu.getSlot(give.slot());
+            Slot slot = menu.getSlot(slotIndex);
             if (!slot.mayPlace(stack)) {
                 return;
             }
@@ -115,7 +170,7 @@ public final class GiveChannel {
             if (existing.isEmpty()) {
                 stack.setCount(Math.min(amount, limit));
                 slot.set(stack);
-            } else if (existing.is(item)) {
+            } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
                 ItemStack grown = existing.copy();
                 grown.setCount(Math.min(limit, existing.getCount() + amount));
                 slot.set(grown);

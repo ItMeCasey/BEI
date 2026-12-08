@@ -6,13 +6,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Cheat mode: clicking an item in the browser either puts it in your inventory or "holds" it.
- * A held item is not a real stack; BEI only remembers which item and how many, draws it just
+ * A held item is not a real stack; BEI only remembers which entry (item and data) and how many, draws it just
  * below the mouse pointer, and when you click a slot asks the server to put that many in it
  * (left click all, right click one). Nothing is ever spawned in the world, and no commands are
  * used. The server only agrees for creative players, game masters, and the owner of a private
@@ -20,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  */
 final class Cheats {
     private static boolean enabled;
-    private static @Nullable Item held;
+    private static @Nullable ItemStack held;
     private static int heldCount;
 
     private Cheats() {
@@ -53,22 +52,27 @@ final class Cheats {
     }
 
     /** A click on an item in the browser: hold one more (or a full stack), or put it in the inventory. */
-    static void give(Item item, boolean fullStack) {
+    static void give(ItemStack clicked, boolean fullStack) {
         if (!ServerCheck.canGive()) {
             enabled = false;
             clearHeld();
             Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable("bei.cheat.no_server"), false);
             return;
         }
-        int max = item.getDefaultInstance().getMaxStackSize();
+        // The clicked entry is what is given, so a variant (a part, a potion, an enchanted book) keeps its data.
+        // A fluid entry is a marked bucket, and what it gives is the fluid's plain bucket.
+        ItemStack template = com.itmecasey.bei.api.FluidStacks.fluidOf(clicked) != null
+                ? clicked.getItem().getDefaultInstance() : clicked.copy();
+        template.setCount(1);
+        int max = template.getMaxStackSize();
         if (BeiConfig.cheatTarget() == BeiConfig.CheatTarget.INVENTORY) {
-            GiveChannel.toInventory(item, fullStack ? max : 1);
+            GiveChannel.toInventory(template, fullStack ? max : 1);
             return;
         }
-        if (held == item) {
+        if (held != null && ItemStack.isSameItemSameComponents(held, template)) {
             heldCount = fullStack ? max : Math.min(max, heldCount + 1);
         } else {
-            held = item;
+            held = template;
             heldCount = fullStack ? max : 1;
         }
     }
@@ -78,13 +82,13 @@ final class Cheats {
         if (held == null) {
             return;
         }
-        ItemStack probe = held.getDefaultInstance();
+        ItemStack probe = held.copy();
         probe.setCount(1);
         ItemStack existing = slot.getItem();
-        if (!slot.mayPlace(probe) || (!existing.isEmpty() && existing.getItem() != held)) {
+        if (!slot.mayPlace(probe) || (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, held))) {
             return;
         }
-        int limit = Math.min(held.getDefaultInstance().getMaxStackSize(), slot.getMaxStackSize(probe));
+        int limit = Math.min(held.getMaxStackSize(), slot.getMaxStackSize(probe));
         int room = limit - (existing.isEmpty() ? 0 : existing.getCount());
         int placed = Math.min(justOne ? 1 : heldCount, room);
         if (placed <= 0) {
@@ -102,7 +106,7 @@ final class Cheats {
         if (!holding()) {
             return;
         }
-        ItemStack shown = held.getDefaultInstance();
+        ItemStack shown = held.copy();
         shown.setCount(heldCount);
         g.nextStratum();
         int x = mouseX + 2;

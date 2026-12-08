@@ -465,7 +465,7 @@ public final class BrowserPanel {
         }
         ghostActive = false;
         if (Math.hypot(frameMouseX - ghostFromX, frameMouseY - ghostFromY) < 4) {
-            RecipePopup.open(ghostStack.getItem(), false);
+            RecipePopup.open(ghostStack, false);
         } else {
             for (GhostTarget target : ghostTargets) {
                 if (target.contains(frameMouseX, frameMouseY)) {
@@ -612,9 +612,9 @@ public final class BrowserPanel {
             return;
         }
         if (Cheats.enabled() && event.button() == 0) {
-            Cheats.give(stack.getItem(), net.minecraft.client.gui.screens.Screen.hasShiftDown());
+            Cheats.give(stack, net.minecraft.client.gui.screens.Screen.hasShiftDown());
         } else if (event.button() == 0 || event.button() == 1) {
-            RecipePopup.open(stack.getItem(), event.button() == 1);
+            RecipePopup.open(stack, event.button() == 1);
         }
     }
 
@@ -645,15 +645,15 @@ public final class BrowserPanel {
             return false;
         }
         if (event.key() == GLFW.GLFW_KEY_A) {
-            Bookmarks.toggle(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            Bookmarks.toggle(Bookmarks.keyOf(stack));
             return true;
         }
         if (ClientInit.SHOW_RECIPES.matches(event.key(), event.scancode())) {
-            RecipePopup.open(stack.getItem(), false);
+            RecipePopup.open(stack, false);
             return true;
         }
         if (ClientInit.SHOW_USES.matches(event.key(), event.scancode())) {
-            RecipePopup.open(stack.getItem(), true);
+            RecipePopup.open(stack, true);
             return true;
         }
         if (ClientInit.SET_PROJECT.matches(event.key(), event.scancode())) {

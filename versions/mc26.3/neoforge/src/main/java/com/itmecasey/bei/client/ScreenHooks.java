@@ -6,6 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
@@ -22,6 +23,14 @@ public final class ScreenHooks {
         return RecipePopup.isOpen() || SettingsPopup.isOpen();
     }
 
+    /** The game screen's own slot tooltip must not show through the recipe popup. */
+    @SubscribeEvent
+    public static void onTooltip(RenderTooltipEvent.Pre event) {
+        if (RecipePopup.coversMouse()) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onInit(ScreenEvent.Init.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
@@ -32,8 +41,9 @@ public final class ScreenHooks {
     @SubscribeEvent
     public static void onRender(ScreenEvent.Render.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
-            int mx = popupOpen() ? -1000 : event.getMouseX();
-            int my = popupOpen() ? -1000 : event.getMouseY();
+            boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
+            int mx = covered ? -1000 : event.getMouseX();
+            int my = covered ? -1000 : event.getMouseY();
             BrowserPanel.render(screen, event.getGuiGraphics(), mx, my);
             RecipePopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
             SettingsPopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
@@ -56,7 +66,11 @@ public final class ScreenHooks {
             return SettingsPopup.mouseClicked(event.getMouseButtonEvent());
         }
         if (RecipePopup.isOpen()) {
-            return RecipePopup.mouseClicked(event.getMouseButtonEvent());
+            if (!RecipePopup.mouseClicked(event.getMouseButtonEvent())) {
+                // The item list works as usual (it replaces what the popup shows); the screen behind it ignores the click.
+                BrowserPanel.mouseClicked(screen, event.getMouseButtonEvent());
+            }
+            return true;
         }
         if (Cheats.holding()) {
             if (BrowserPanel.mouseClicked(screen, event.getMouseButtonEvent())) {

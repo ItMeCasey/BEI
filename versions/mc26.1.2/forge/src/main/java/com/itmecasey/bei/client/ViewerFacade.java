@@ -57,6 +57,21 @@ public final class ViewerFacade {
         return true;
     }
 
+    /** Whether this exact stack (a variant keeps its data) is bookmarked. */
+    public static boolean bookmarked(ItemStack stack) {
+        return Bookmarks.contains(Bookmarks.keyOf(stack));
+    }
+
+    /** Sets whether this exact stack is bookmarked; returns whether anything changed. */
+    public static boolean setBookmarked(ItemStack stack, boolean on) {
+        return setBookmarked(Bookmarks.keyOf(stack), on);
+    }
+
+    /** Opens the recipe popup on a stack: a variant shows only the recipes of that exact stack. */
+    public static void showRecipes(ItemStack stack, boolean uses) {
+        RecipePopup.open(stack, uses);
+    }
+
     public static boolean hiddenInEditMode(String id) {
         return EditMode.hidden(id);
     }

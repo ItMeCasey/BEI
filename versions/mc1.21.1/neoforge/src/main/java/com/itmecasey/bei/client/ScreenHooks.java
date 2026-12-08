@@ -9,6 +9,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 
 /**
  * Wires the browser panel and its popups into every container screen (inventory, chests, crafting
@@ -24,6 +25,14 @@ public final class ScreenHooks {
         return RecipePopup.isOpen() || SettingsPopup.isOpen();
     }
 
+    /** The game screen's own slot tooltip must not show through the recipe popup. */
+    @SubscribeEvent
+    public static void onTooltip(RenderTooltipEvent.Pre event) {
+        if (RecipePopup.coversMouse()) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onInit(ScreenEvent.Init.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
@@ -36,8 +45,9 @@ public final class ScreenHooks {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
             Draw draw = new Draw(event.getGuiGraphics());
             try {
-                int mx = popupOpen() ? -1000 : event.getMouseX();
-                int my = popupOpen() ? -1000 : event.getMouseY();
+                boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
+                int mx = covered ? -1000 : event.getMouseX();
+                int my = covered ? -1000 : event.getMouseY();
                 BrowserPanel.render(screen, draw, mx, my);
                 RecipePopup.render(draw, screen.width, screen.height, event.getMouseX(), event.getMouseY());
                 SettingsPopup.render(draw, screen.width, screen.height, event.getMouseX(), event.getMouseY());
@@ -58,7 +68,10 @@ public final class ScreenHooks {
         if (SettingsPopup.isOpen()) {
             handled = SettingsPopup.mouseClicked(info);
         } else if (RecipePopup.isOpen()) {
-            handled = RecipePopup.mouseClicked(info);
+            if (!RecipePopup.mouseClicked(info)) {
+                BrowserPanel.mouseClicked(screen, info);
+            }
+            handled = true;
         } else if (Cheats.holding()) {
             handled = true;
             if (!BrowserPanel.mouseClicked(screen, info)) {

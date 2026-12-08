@@ -100,9 +100,9 @@ final class JeiScreens {
                 return false;
             }
             return switch (method.getName()) {
-                case "contains" -> ViewerFacade.bookmarked(id(stack));
-                case "add" -> ViewerFacade.setBookmarked(id(stack), true);
-                case "remove" -> ViewerFacade.setBookmarked(id(stack), false);
+                case "contains" -> ViewerFacade.bookmarked(stack);
+                case "add" -> ViewerFacade.setBookmarked(stack, true);
+                case "remove" -> ViewerFacade.setBookmarked(stack, false);
                 default -> JeiBridge.DEFER;
             };
         });
@@ -156,7 +156,7 @@ final class JeiScreens {
             Object role = iface.getMethod("getRole").invoke(focus);
             ItemStack stack = JeiBridge.item(typed);
             if (!stack.isEmpty()) {
-                ViewerFacade.showRecipes(stack.getItem(), role != RecipeIngredientRole.OUTPUT);
+                ViewerFacade.showRecipes(stack, role != RecipeIngredientRole.OUTPUT);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bei.LOGGER.debug("Could not open recipes for a JEI focus", e);

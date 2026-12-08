@@ -495,7 +495,7 @@ public final class BrowserPanel {
         }
         ghostActive = false;
         if (Math.hypot(frameMouseX - ghostFromX, frameMouseY - ghostFromY) < 4) {
-            RecipePopup.open(ghostStack.getItem(), false);
+            RecipePopup.open(ghostStack, false);
         } else {
             for (GhostTarget target : ghostTargets) {
                 if (target.contains(frameMouseX, frameMouseY)) {
@@ -642,11 +642,11 @@ public final class BrowserPanel {
             return;
         }
         if (Cheats.enabled() && MouseButtons.isLeft(event.button())) {
-            Cheats.give(stack.getItem(), Minecraft.getInstance().hasShiftDown());
+            Cheats.give(stack, Minecraft.getInstance().hasShiftDown());
         } else {
             Boolean uses = MouseButtons.usesFor(event.button());
             if (uses != null) {
-                RecipePopup.open(stack.getItem(), uses);
+                RecipePopup.open(stack, uses);
             }
         }
     }
@@ -679,15 +679,15 @@ public final class BrowserPanel {
             return false;
         }
         if (event.key() == InputConstants.KEY_A) {
-            Bookmarks.toggle(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            Bookmarks.toggle(Bookmarks.keyOf(stack));
             return true;
         }
         if (ClientInit.SHOW_RECIPES.matches(event)) {
-            RecipePopup.open(stack.getItem(), false);
+            RecipePopup.open(stack, false);
             return true;
         }
         if (ClientInit.SHOW_USES.matches(event)) {
-            RecipePopup.open(stack.getItem(), true);
+            RecipePopup.open(stack, true);
             return true;
         }
         if (ClientInit.SET_PROJECT.matches(event)) {

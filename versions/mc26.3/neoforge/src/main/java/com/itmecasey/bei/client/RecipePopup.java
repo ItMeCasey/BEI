@@ -41,9 +41,13 @@ public final class RecipePopup {
     private static final int STATION = 20;
 
     /** What the popup shows: the recipes of an item, or (with a type) every recipe of one category. */
-    private record Entry(Item item, boolean uses, @Nullable String type) {
+    private record Entry(Item item, boolean uses, @Nullable String type, @Nullable ItemStack variant) {
         Entry(Item item, boolean uses) {
-            this(item, uses, null);
+            this(item, uses, null, null);
+        }
+
+        Entry(Item item, boolean uses, @Nullable String type) {
+            this(item, uses, type, null);
         }
     }
 
@@ -97,8 +101,34 @@ public final class RecipePopup {
     private RecipePopup() {
     }
 
+    /** Whether the mouse is over the open popup, so what lies behind it must not react (no hover, no tooltips). */
+    public static boolean coversMouse() {
+        if (HISTORY.isEmpty()) {
+            return false;
+        }
+        Minecraft game = Minecraft.getInstance();
+        double mx = game.mouseHandler.getScaledXPos(game.getWindow());
+        double my = game.mouseHandler.getScaledYPos(game.getWindow());
+        return Ui.in(mx, my, POS.x(), POS.y(), pw, ph);
+    }
+
     public static boolean isOpen() {
         return !HISTORY.isEmpty();
+    }
+
+    /** Opens the popup on a browser entry: a variant (data differs from the default stack) shows only the recipes of that exact stack. */
+    public static void open(ItemStack stack, boolean uses) {
+        if (!RecipeIndex.isVariant(stack)) {
+            open(stack.getItem(), uses);
+            return;
+        }
+        SettingsPopup.close();
+        ItemStack one = stack.copy();
+        one.setCount(1);
+        HISTORY.push(new Entry(stack.getItem(), uses, null, one));
+        FORWARD.clear();
+        selectedKey = null;
+        scroll = 0;
     }
 
     public static void open(Item item, boolean uses) {
@@ -152,7 +182,25 @@ public final class RecipePopup {
         if (entry.type() != null) {
             return RecipeIndex.ofType(entry.type());
         }
-        return entry.uses() ? RecipeIndex.using(entry.item()) : RecipeIndex.producing(entry.item());
+        List<BeiRecipe> found = entry.variant() != null
+                ? (entry.uses() ? RecipeIndex.using(entry.variant()) : RecipeIndex.producing(entry.variant()))
+                : (entry.uses() ? RecipeIndex.using(entry.item()) : RecipeIndex.producing(entry.item()));
+        return oncePerId(found);
+    }
+
+    /**
+     * A recipe the server synced and a plugin card that describes the same recipe share an id; the list shows it once, as the
+     * plugin's card (a plugin registers a category for a reason).
+     */
+    private static List<BeiRecipe> oncePerId(List<BeiRecipe> recipes) {
+        Map<String, BeiRecipe> byId = new LinkedHashMap<>();
+        for (BeiRecipe recipe : recipes) {
+            BeiRecipe have = byId.get(recipe.id());
+            if (have == null || have.category() == null && recipe.category() != null) {
+                byId.put(recipe.id(), recipe);
+            }
+        }
+        return byId.size() == recipes.size() ? recipes : new ArrayList<>(byId.values());
     }
 
     /** The stations for this item, those with something you can make first; redone about once a second. */
@@ -172,7 +220,7 @@ public final class RecipePopup {
             if (!icons.containsKey(key)) {
                 ItemStack icon = recipe.stations().isEmpty() ? new ItemStack(Items.BOOK) : recipe.stations().get(0);
                 icons.put(key, icon);
-                labels.put(key, recipe.category() != null || recipe.stations().isEmpty() ? labelOf(recipe) : icon.getHoverName().getString());
+                labels.put(key, tabLabel(recipe, icon));
             }
             (canBuild(recipe, owned) ? buildable : rest).computeIfAbsent(key, k -> new ArrayList<>()).add(recipe);
         }
@@ -197,6 +245,21 @@ public final class RecipePopup {
         }
         return recipe.stations().isEmpty() ? "type:" + recipe.type()
                 : BuiltInRegistries.ITEM.getKey(recipe.stations().get(0).getItem()).toString();
+    }
+
+    /** The station tab's name: the category's title, or when a category gives none, its station's name, then its id. */
+    private static String tabLabel(BeiRecipe recipe, ItemStack icon) {
+        if (recipe.category() != null) {
+            String title = recipe.category().title().getString();
+            if (!title.isBlank()) {
+                return title;
+            }
+            if (!recipe.category().station().isEmpty()) {
+                return recipe.category().station().getHoverName().getString();
+            }
+            return recipe.category().id().getPath();
+        }
+        return recipe.stations().isEmpty() ? labelOf(recipe) : icon.getHoverName().getString();
     }
 
     private static String labelOf(BeiRecipe recipe) {
@@ -320,7 +383,7 @@ public final class RecipePopup {
         String tip = null;
         List<Component> tipLines = null;
 
-        ItemStack icon = entry.item().getDefaultInstance();
+        ItemStack icon = entry.variant() != null ? entry.variant() : entry.item().getDefaultInstance();
         g.item(icon, px + 5, py + 4);
         String name = entry.type() != null ? I18n.get("bei.popup.type", icon.getHoverName().getString())
                 : (entry.uses() ? I18n.get("bei.popup.uses") + ": " : "") + icon.getHoverName().getString();
@@ -718,7 +781,7 @@ public final class RecipePopup {
         return null;
     }
 
-    /** Handles a click; the popup swallows every click while it is open. */
+    /** Handles a click inside the popup; false means the click was outside it and the caller decides what it does. */
     public static boolean mouseClicked(MouseButtonEvent event) {
         double mx = event.x();
         double my = event.y();
@@ -727,9 +790,13 @@ public final class RecipePopup {
         }
         int px = POS.x();
         int py = POS.y();
-        if (!Ui.in(mx, my, px, py, pw, ph) || Ui.in(mx, my, px + pw - 18, py + 5, 12, 12)) {
+        if (Ui.in(mx, my, px + pw - 18, py + 5, 12, 12)) {
             close();
             return true;
+        }
+        if (!Ui.in(mx, my, px, py, pw, ph)) {
+            // A click outside never closes the popup (Escape or the close button does); the caller routes it on.
+            return false;
         }
         if (backShown && Ui.in(mx, my, px + 6, py + 26, 16, STATION)) {
             back();
@@ -833,11 +900,7 @@ public final class RecipePopup {
             return false;
         }
         if (event.key() == InputConstants.KEY_ESCAPE) {
-            if (HISTORY.size() > 1) {
-                back();
-            } else {
-                close();
-            }
+            close();
             return true;
         }
         if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_LEFT) {
@@ -853,16 +916,17 @@ public final class RecipePopup {
         ItemStack stack = hovered(mx, my);
         if (stack != null) {
             if (event.key() == InputConstants.KEY_A) {
-                Bookmarks.toggle(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                Bookmarks.toggle(Bookmarks.keyOf(stack));
             } else if (ClientInit.SHOW_RECIPES.matches(event)) {
-                open(stack.getItem(), false);
+                open(stack, false);
             } else if (ClientInit.SHOW_USES.matches(event)) {
-                open(stack.getItem(), true);
+                open(stack, true);
             } else if (ClientInit.SET_PROJECT.matches(event)) {
                 toggleProject(stack.getItem());
             }
+            return true;
         }
-        return true;
+        return false;
     }
 
     static void toggleProject(Item item) {

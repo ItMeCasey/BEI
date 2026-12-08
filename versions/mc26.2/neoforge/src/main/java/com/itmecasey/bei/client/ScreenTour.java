@@ -216,7 +216,162 @@ final class ScreenTour {
 
     private static final boolean CHECK_ALL = "check".equals(System.getenv("BEI_SCREENS"));
 
+    /**
+     * {@code BEI_SCREENS=variantgive}: in cheat mode, a real click on one cell of the browser grid after a search
+     * ({@code BEI_VARIANT_SEARCH}, default {@code &minecraft:potion}; {@code BEI_VARIANT_CELL}, default 0), then the
+     * inventory is logged with each stack's data, so a variant entry (a part, a potion) can be checked to arrive as itself.
+     */
+    private static final boolean VARIANT_GIVE = "variantgive".equals(System.getenv("BEI_SCREENS"));
+
+    private static void planVariantGive() {
+        String search = System.getenv("BEI_VARIANT_SEARCH") == null ? "&minecraft:potion" : System.getenv("BEI_VARIANT_SEARCH");
+        int cell = System.getenv("BEI_VARIANT_CELL") == null ? 0 : Integer.parseInt(System.getenv("BEI_VARIANT_CELL"));
+        then(0, () -> {
+            server("clear @p");
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            BeiConfig.setCheatTarget(BeiConfig.CheatTarget.INVENTORY);
+            game.gui.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> {
+        });
+        then(20, () -> {
+            Cheats.toggle();
+            logVariants("before");
+        });
+        for (String one : search.split("\\|")) {
+            then(60, () -> BrowserPanel.search(one));
+            then(20, () -> realClick(cell));
+            then(40, () -> logVariants("after click on " + one));
+        }
+    }
+
+    private static void logVariants(String label) {
+        var player = Minecraft.getInstance().player;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            var stack = player.getInventory().getItem(i);
+            if (!stack.isEmpty()) {
+                Bei.LOGGER.info("BEI-SCR variant {} slot {}: {}x {} [{}] patch={}", label, i, stack.getCount(), stack.getItem(),
+                        stack.getHoverName().getString(), stack.getComponentsPatch());
+            }
+        }
+    }
+
+    /**
+     * {@code BEI_SCREENS=variantrecipe}: real clicks (cheat mode off) on the cells {@code BEI_VARIANT_CELLS} (comma list) of the
+     * grid after the search {@code BEI_VARIANT_SEARCH}; each opens or replaces the recipe popup, whose state is logged. Then Escape.
+     */
+    private static final boolean VARIANT_RECIPE = "variantrecipe".equals(System.getenv("BEI_SCREENS"));
+
+    private static final java.util.List<Integer> FOUND = new java.util.ArrayList<>();
+
+    private static void planVariantRecipe() {
+        String search = System.getenv("BEI_VARIANT_SEARCH") == null ? "&minecraft:potion" : System.getenv("BEI_VARIANT_SEARCH");
+        String[] cells = (System.getenv("BEI_VARIANT_CELLS") == null ? "0,1" : System.getenv("BEI_VARIANT_CELLS")).split(",");
+        then(0, () -> {
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            game.gui.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> BrowserPanel.search(search));
+        then(30, () -> {
+            FOUND.clear();
+            String find = System.getenv("BEI_VARIANT_FIND");
+            for (int i = 0; i < 600 && FOUND.size() < 3; i++) {
+                var shown = BrowserPanel.debugCell(i);
+                if (!shown.isEmpty() && find != null && shown.getItem().toString().contains(find)) {
+                    FOUND.add(i);
+                    Bei.LOGGER.info("BEI-SCR found cell {}: {} [{}]", i, shown.getItem(), shown.getHoverName().getString());
+                }
+            }
+        });
+        // Straight to the index: open the popup on real part stacks taken from recipe outputs of the item BEI_VARIANT_PART.
+        String partId = System.getenv("BEI_VARIANT_PART");
+        if (partId != null) {
+            for (int n = 0; n < 3; n++) {
+                int which = n;
+                then(30, () -> {
+                    var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(partId));
+                    var all = com.itmecasey.bei.index.RecipeIndex.producing(item);
+                    if (all.isEmpty()) {
+                        Bei.LOGGER.info("BEI-SCR part recipes: none for {}", partId);
+                        return;
+                    }
+                    var pick = all.get(Math.min(all.size() - 1, which * (all.size() / 2)));
+                    var out = pick.outputs().get(0);
+                    Bei.LOGGER.info("BEI-SCR opening part {} from recipe {} (item has {} recipes)", out.getHoverName().getString(), pick.id(), all.size());
+                    RecipePopup.open(out, false);
+                });
+                then(20, () -> Bei.LOGGER.info("BEI-SCR recipe popup for part {}: {}", which, RecipePopup.describe()));
+            }
+        }
+        for (int n = 0; n < 3; n++) {
+            int which = n;
+            then(40, () -> {
+                if (which < FOUND.size()) {
+                    realClick(FOUND.get(which));
+                }
+            });
+            then(20, () -> Bei.LOGGER.info("BEI-SCR recipe popup after click {}: {}", which, RecipePopup.describe()));
+        }
+        then(10, () -> {
+            RecipePopup.keyPressed(new net.minecraft.client.input.KeyEvent(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0), 0, 0);
+            Bei.LOGGER.info("BEI-SCR recipe popup after Escape: {}", RecipePopup.describe());
+        });
+    }
+
+    /** {@code BEI_SCREENS=variantmark}: bookmarks two different potions of the search and logs what the bookmark strip holds. */
+    private static final boolean VARIANT_MARK = "variantmark".equals(System.getenv("BEI_SCREENS"));
+
+    private static void planVariantMark() {
+        then(0, () -> {
+            Minecraft game = Minecraft.getInstance();
+            BeiConfig.setShowBrowser(true);
+            game.gui.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> BrowserPanel.search("&minecraft:potion"));
+        then(30, () -> {
+            for (int i = 0; i < 3; i++) {
+                var stack = BrowserPanel.debugCell(i);
+                if (!stack.isEmpty()) {
+                    boolean on = Bookmarks.toggle(Bookmarks.keyOf(stack));
+                    Bei.LOGGER.info("BEI-SCR mark cell {} [{}] on={}", i, stack.getHoverName().getString(), on);
+                }
+            }
+            StringBuilder text = new StringBuilder();
+            for (var entry : Bookmarks.entries()) {
+                text.append('[').append(entry.stack.getHoverName().getString()).append("] ");
+            }
+            Bei.LOGGER.info("BEI-SCR bookmark strip: {}", text);
+            for (int i = 0; i < 3; i++) {
+                var stack = BrowserPanel.debugCell(i);
+                if (!stack.isEmpty()) {
+                    Bookmarks.toggle(Bookmarks.keyOf(stack));
+                }
+            }
+            Bei.LOGGER.info("BEI-SCR bookmarks after removing: {}", Bookmarks.entries().size());
+        });
+    }
+
     private static void plan() {
+        if (VARIANT_MARK) {
+            planVariantMark();
+            return;
+        }
+        if (VARIANT_RECIPE) {
+            planVariantRecipe();
+            return;
+        }
+        if (VARIANT_GIVE) {
+            planVariantGive();
+            return;
+        }
         if (CHECK_ALL) {
             // The mod-pack check: the tag tray is off (as in some players' configs); hover the search box and recipe items, then fluids and the bucket.
             then(0, () -> BeiConfig.setTagTray(false));
@@ -315,7 +470,7 @@ final class ScreenTour {
             RecipePopup.close();
             BeiConfig.setTheme("bei:dark");
             Cheats.toggle();
-            Cheats.give(Items.DIAMOND, false);
+            Cheats.give(Items.DIAMOND.getDefaultInstance(), false);
             moveMouse(300, 150);
         });
         shoot("cheat_mode", SETTLE);
