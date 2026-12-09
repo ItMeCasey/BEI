@@ -86,7 +86,8 @@ minecraft {
         }
 
         server {
-            workingDirectory project.file('run')
+            // -Pbei_server_dir=<folder> runs the dev server there (its own logs and world), so a client can run from run/ beside it.
+            workingDirectory project.file(findProperty('bei_server_dir') ?: 'run')
             args '--nogui'
             mods {
                 "${mod_id}" {

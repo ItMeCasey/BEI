@@ -121,6 +121,9 @@ public final class ScreenHooks {
             return SettingsPopup.keyPressed(event.getKeyEvent());
         }
         if (RecipePopup.isOpen()) {
+            if (BrowserPanel.searchFocused() && event.getKeyEvent().key() != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
+                return BrowserPanel.keyPressed(screen, event.getKeyEvent());
+            }
             return RecipePopup.keyPressed(event.getKeyEvent(), game.mouseHandler.getScaledXPos(game.getWindow()),
                     game.mouseHandler.getScaledYPos(game.getWindow()));
         }
@@ -142,6 +145,6 @@ public final class ScreenHooks {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?>)) {
             return false;
         }
-        return popupOpen() || BrowserPanel.charTyped(event.getCharacterEvent());
+        return (SettingsPopup.isOpen() || (RecipePopup.isOpen() && !BrowserPanel.searchFocused())) || BrowserPanel.charTyped(event.getCharacterEvent());
     }
 }

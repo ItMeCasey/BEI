@@ -107,19 +107,31 @@ public final class Bookmarks {
             for (String key : keys) {
                 int hash = key.indexOf('#');
                 ItemStack wanted = hash < 0 ? null : (ready ? stackOf(key) : null);
-                if (hash >= 0 && wanted == null) {
-                    continue;
-                }
                 String id = hash < 0 ? key : key.substring(0, hash);
+                ItemEntry found = null;
+                ItemEntry plain = null;
+                ItemEntry any = null;
                 for (ItemEntry entry : source) {
                     if (!entry.id.equals(id)) {
                         continue;
                     }
-                    boolean match = wanted == null ? !RecipeIndex.isVariant(entry.stack) : ItemStack.isSameItemSameTags(entry.stack, wanted);
-                    if (match) {
-                        out.add(entry);
+                    if (wanted != null && ItemStack.isSameItemSameTags(entry.stack, wanted)) {
+                        found = entry;
                         break;
                     }
+                    if (any == null) {
+                        any = entry;
+                    }
+                    if (plain == null && !RecipeIndex.isVariant(entry.stack)) {
+                        plain = entry;
+                    }
+                }
+                // A variant whose data no longer matches any entry (a mod changed it) shows as the plain item (or the item's first entry) instead of vanishing.
+                if (found == null) {
+                    found = plain != null ? plain : any;
+                }
+                if (found != null) {
+                    out.add(found);
                 }
             }
             shown = out;

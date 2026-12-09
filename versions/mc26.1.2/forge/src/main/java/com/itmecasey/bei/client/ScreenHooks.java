@@ -100,6 +100,9 @@ public final class ScreenHooks {
             return SettingsPopup.keyPressed(event.getInfo());
         }
         if (RecipePopup.isOpen()) {
+            if (BrowserPanel.searchFocused() && event.getInfo().key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+                return BrowserPanel.keyPressed(screen, event.getInfo());
+            }
             return RecipePopup.keyPressed(event.getInfo(), game.mouseHandler.getScaledXPos(game.getWindow()),
                     game.mouseHandler.getScaledYPos(game.getWindow()));
         }
@@ -115,6 +118,6 @@ public final class ScreenHooks {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?>)) {
             return false;
         }
-        return popupOpen() || BrowserPanel.charTyped(event.getInfo());
+        return (SettingsPopup.isOpen() || (RecipePopup.isOpen() && !BrowserPanel.searchFocused())) || BrowserPanel.charTyped(event.getInfo());
     }
 }

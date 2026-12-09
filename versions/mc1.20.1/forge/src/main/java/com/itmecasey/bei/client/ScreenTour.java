@@ -40,6 +40,9 @@ final class ScreenTour {
     private static int idle;
     private static int ticks;
     private static int wait;
+    private static net.minecraft.client.multiplayer.ServerData joinData;
+    private static long joinAt;
+    private static boolean joinStarted;
 
     private ScreenTour() {
     }
@@ -57,10 +60,40 @@ final class ScreenTour {
         if (game.mouseHandler.isMouseGrabbed()) {
             game.mouseHandler.releaseMouse();
         }
+        String join = System.getenv("BEI_JOIN");
+        if (join != null && game.level == null && game.screen instanceof net.minecraft.client.gui.screens.TitleScreen) {
+            // Joins a dev server the way the multiplayer list does: ping it first (Forge learns it is modded), then connect.
+            if (joinData == null) {
+                joinData = new net.minecraft.client.multiplayer.ServerData("BEI test", join, false);
+                try {
+                    new net.minecraft.client.multiplayer.ServerStatusPinger().pingServer(joinData, () -> { });
+                } catch (java.net.UnknownHostException e) {
+                    Bei.LOGGER.warn("BEI-SCR ping failed", e);
+                }
+                joinAt = System.currentTimeMillis() + 4000;
+            } else if (!joinStarted && System.currentTimeMillis() > joinAt) {
+                joinStarted = true;
+                net.minecraft.client.gui.screens.ConnectScreen.startConnecting(game.screen, game,
+                        net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(join), joinData, false);
+            }
+            return;
+        }
         if (!planned) {
             if (++ticks % 200 == 0) {
                 Bei.LOGGER.info("BEI-SCR waiting: level={} player={} screen={} ready={} idle={}", game.level != null, game.player != null,
                         game.screen == null ? "none" : game.screen.getClass().getName(), ItemIndex.ready(), idle);
+            }
+            if (game.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen && ticks % 200 == 0) {
+                for (Field field : net.minecraft.client.gui.screens.DisconnectedScreen.class.getDeclaredFields()) {
+                    if (net.minecraft.network.chat.Component.class.isAssignableFrom(field.getType())) {
+                        try {
+                            field.setAccessible(true);
+                            Bei.LOGGER.info("BEI-SCR disconnected {}: {}", field.getName(), ((net.minecraft.network.chat.Component) field.get(game.screen)).getString());
+                        } catch (ReflectiveOperationException | RuntimeException e) {
+                            Bei.LOGGER.info("BEI-SCR disconnected, reason not readable");
+                        }
+                    }
+                }
             }
             if (game.level == null || game.player == null || game.screen != null || !ItemIndex.ready() || ++idle < 100) {
                 return;

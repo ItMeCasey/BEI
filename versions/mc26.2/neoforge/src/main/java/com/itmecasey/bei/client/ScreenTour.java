@@ -357,6 +357,36 @@ final class ScreenTour {
             }
             Bei.LOGGER.info("BEI-SCR bookmarks after removing: {}", Bookmarks.entries().size());
         });
+        then(10, () -> {
+            // A saved variant whose data matches nothing shows as the plain item instead of vanishing.
+            Bookmarks.toggle("minecraft:potion#AAAA");
+            StringBuilder text = new StringBuilder();
+            for (var entry : Bookmarks.entries()) {
+                text.append('[').append(entry.stack.getHoverName().getString()).append("] ");
+            }
+            Bei.LOGGER.info("BEI-SCR stale bookmark shows: {}", text);
+            Bookmarks.toggle("minecraft:potion#AAAA");
+            Bei.LOGGER.info("BEI-SCR stale bookmark removed: {}", Bookmarks.entries().size());
+        });
+        then(20, () -> {
+            // Recipe popup open with the search box focused: typed characters and Backspace go to the search box.
+            Minecraft game = Minecraft.getInstance();
+            int[] at = BrowserPanel.searchCenter();
+            BrowserPanel.mouseClicked((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) game.gui.screen(),
+                    new net.minecraft.client.input.MouseButtonEvent(at[0], at[1], new net.minecraft.client.input.MouseButtonInfo(0, 0)));
+            BrowserPanel.setSearchText("");
+            RecipePopup.open(net.minecraft.world.item.Items.POTION, false);
+            Bei.LOGGER.info("BEI-SCR popup+search before: popup={} focused={} text='{}'", RecipePopup.isOpen(), BrowserPanel.searchFocused(), BrowserPanel.searchText());
+            var screen = game.gui.screen();
+            ScreenHooks.onChar(new net.neoforged.neoforge.client.event.ScreenEvent.CharacterTyped.Pre(screen, new net.minecraft.client.input.CharacterEvent('z')));
+            Bei.LOGGER.info("BEI-SCR popup+search after char: popup={} text='{}'", RecipePopup.isOpen(), BrowserPanel.searchText());
+            ScreenHooks.onKey(new net.neoforged.neoforge.client.event.ScreenEvent.KeyPressed.Pre(screen,
+                    new net.minecraft.client.input.KeyEvent(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0, 0)));
+            Bei.LOGGER.info("BEI-SCR popup+search after backspace: popup={} text='{}'", RecipePopup.isOpen(), BrowserPanel.searchText());
+            ScreenHooks.onKey(new net.neoforged.neoforge.client.event.ScreenEvent.KeyPressed.Pre(screen,
+                    new net.minecraft.client.input.KeyEvent(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0, 0)));
+            Bei.LOGGER.info("BEI-SCR popup+search after escape: popup={}", RecipePopup.isOpen());
+        });
     }
 
     private static void plan() {

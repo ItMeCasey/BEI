@@ -113,7 +113,8 @@ public final class ScreenHooks {
         if (SettingsPopup.isOpen()) {
             handled = SettingsPopup.keyPressed(info);
         } else if (RecipePopup.isOpen()) {
-            handled = RecipePopup.keyPressed(info, Ui.mouseX(), Ui.mouseY());
+            handled = BrowserPanel.searchFocused() && info.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
+                    ? BrowserPanel.keyPressed(screen, info) : RecipePopup.keyPressed(info, Ui.mouseX(), Ui.mouseY());
         } else if (Cheats.holding() && info.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
             Cheats.clearHeld();
             handled = true;
@@ -130,7 +131,7 @@ public final class ScreenHooks {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?>)) {
             return;
         }
-        if (popupOpen() || BrowserPanel.charTyped(new CharacterEvent(event.getCodePoint()))) {
+        if ((SettingsPopup.isOpen() || (RecipePopup.isOpen() && !BrowserPanel.searchFocused())) || BrowserPanel.charTyped(new CharacterEvent(event.getCodePoint()))) {
             event.setCanceled(true);
         }
     }
