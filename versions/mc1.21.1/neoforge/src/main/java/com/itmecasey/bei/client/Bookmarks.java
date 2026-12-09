@@ -16,6 +16,13 @@ import net.minecraft.world.item.ItemStack;
 public final class Bookmarks {
     private static final IdList LIST = new IdList("bookmarks");
 
+    /** Stored variant keys already read back into stacks (a key that cannot be read is kept as absent). */
+    private static final Map<String, ItemStack> DECODED = new HashMap<>();
+    private static List<ItemEntry> shownFrom;
+    private static List<String> shownKeys = List.of();
+    private static boolean shownReady;
+    private static List<ItemEntry> shown = List.of();
+
     private Bookmarks() {
     }
 
@@ -32,51 +39,94 @@ public final class Bookmarks {
         return LIST.toggle(id);
     }
 
-    private static List<ItemEntry> keyedFrom;
-    private static Map<String, ItemEntry> keyed = Map.of();
+    /** Whether stacks can be written and read now (they need the world's registries). */
+    private static boolean ready() {
+        return net.minecraft.client.Minecraft.getInstance().level != null;
+    }
+
+    private static byte[] encode(ItemStack one) {
+        return StackData.encode(one, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
+    }
+
+    private static ItemStack decode(byte[] data) {
+        return StackData.decode(data, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
+    }
+
+    /** The stack a stored variant key holds, or null when it cannot be read; read once per key. */
+    private static synchronized ItemStack stackOf(String key) {
+        int hash = key.indexOf('#');
+        if (hash < 0) {
+            return null;
+        }
+        if (DECODED.containsKey(key)) {
+            return DECODED.get(key);
+        }
+        ItemStack stack = null;
+        try {
+            stack = decode(Base64.getDecoder().decode(key.substring(hash + 1)));
+        } catch (IllegalArgumentException e) {
+            // A key from a damaged file stays unread.
+        }
+        DECODED.put(key, stack);
+        return stack;
+    }
 
     /**
      * What a bookmark stores for a stack: the item id, and for a variant (a part with its material, a potion, an enchanted
      * book) the id and the stack's data, so two variants of one item are two bookmarks. A plain stack keeps the old plain id.
+     * A variant that equals one already bookmarked gets that stored key back, so the same stack always toggles the same bookmark
+     * however its data was put together.
      */
-    public static String keyOf(ItemStack stack) {
+    public static synchronized String keyOf(ItemStack stack) {
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        if (!RecipeIndex.isVariant(stack)) {
-            return id;
-        }
-        if (net.minecraft.client.Minecraft.getInstance().level == null) {
+        if (!RecipeIndex.isVariant(stack) || !ready()) {
             return id;
         }
         ItemStack one = stack.copy();
         one.setCount(1);
-        byte[] data = StackData.encode(one, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
-        return data == null ? id : id + "#" + Base64.getEncoder().withoutPadding().encodeToString(data);
-    }
-
-    /** The index's entries by bookmark key; redone only when the item index was rebuilt. */
-    private static synchronized Map<String, ItemEntry> keyedEntries() {
-        List<ItemEntry> source = ItemIndex.entries();
-        if (source != keyedFrom) {
-            Map<String, ItemEntry> map = new HashMap<>();
-            for (ItemEntry entry : source) {
-                map.putIfAbsent(keyOf(entry.stack), entry);
+        String prefix = id + "#";
+        for (String stored : LIST.all()) {
+            if (stored.startsWith(prefix)) {
+                ItemStack have = stackOf(stored);
+                if (have != null && ItemStack.isSameItemSameComponents(have, one)) {
+                    return stored;
+                }
             }
-            keyed = map;
-            keyedFrom = source;
         }
-        return keyed;
+        byte[] data = encode(one);
+        return data == null ? id : prefix + Base64.getEncoder().withoutPadding().encodeToString(data);
     }
 
     /** The bookmarked items and variants that exist in the item list, in the order they were added. */
-    public static List<ItemEntry> entries() {
-        Map<String, ItemEntry> byKey = keyedEntries();
-        List<ItemEntry> out = new ArrayList<>();
-        for (String key : LIST.all()) {
-            ItemEntry entry = byKey.get(key);
-            if (entry != null) {
-                out.add(entry);
+    public static synchronized List<ItemEntry> entries() {
+        List<ItemEntry> source = ItemIndex.entries();
+        List<String> keys = LIST.all();
+        boolean ready = ready();
+        if (source != shownFrom || ready != shownReady || !keys.equals(shownKeys)) {
+            List<ItemEntry> out = new ArrayList<>();
+            for (String key : keys) {
+                int hash = key.indexOf('#');
+                ItemStack wanted = hash < 0 ? null : (ready ? stackOf(key) : null);
+                if (hash >= 0 && wanted == null) {
+                    continue;
+                }
+                String id = hash < 0 ? key : key.substring(0, hash);
+                for (ItemEntry entry : source) {
+                    if (!entry.id.equals(id)) {
+                        continue;
+                    }
+                    boolean match = wanted == null ? !RecipeIndex.isVariant(entry.stack) : ItemStack.isSameItemSameComponents(entry.stack, wanted);
+                    if (match) {
+                        out.add(entry);
+                        break;
+                    }
+                }
             }
+            shown = out;
+            shownFrom = source;
+            shownKeys = keys;
+            shownReady = ready;
         }
-        return out;
+        return new ArrayList<>(shown);
     }
 }
