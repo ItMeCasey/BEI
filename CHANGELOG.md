@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026.12.1, all ten builds (not released)
+## 2026.12.1, all ten builds
 
 Cheat mode gives the entry you clicked, the recipe popup shows the recipes of that exact entry, and it no longer closes on an outside click.
 
@@ -15,7 +15,7 @@ Cheat mode gives the entry you clicked, the recipe popup shows the recipes of th
 - The recipe popup's title is the clicked entry's own name (a variant's, not the item's default stack's), and a recipe that the server synced and a plugin card also describes (same id) is listed once, as the plugin's card, instead of twice.
 - Bookmarks tell variants apart: a bookmark on a part, potion or enchanted book keeps the stack's data (saved as the item id plus the encoded stack), so two variants of one item are two bookmarks. A plain item keeps its old plain-id bookmark, so existing saved bookmarks still work. A variant that equals one already bookmarked toggles that same bookmark, however its data was put together, and the strip finds a variant by item and data (read back once and cached) instead of by comparing saved text. A saved variant bookmark whose data a mod update changed no longer matches any entry; it shows as the plain item (or the item's first entry) instead of vanishing. The JEI bridge still bookmarks by item id.
 
-## 2026.11.21, all ten builds (not released)
+## 2026.11.21, all ten builds
 
 A fluid list.
 
