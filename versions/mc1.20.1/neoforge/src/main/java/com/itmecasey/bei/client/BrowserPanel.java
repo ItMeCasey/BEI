@@ -101,6 +101,18 @@ public final class BrowserPanel {
         return query;
     }
 
+    /** The screen position of the center of a result cell, or null if it is not on screen (used by the screenshot tour). */
+    public static int[] cellCenter(int index) {
+        if (!shown || cols < 1) {
+            return null;
+        }
+        int row = index / cols - scroll;
+        if (row < 0 || row >= rows) {
+            return null;
+        }
+        return new int[] {gridX + (index % cols) * CELL + CELL / 2, gridY + row * CELL + CELL / 2};
+    }
+
     /** Sets the search text from a plugin and refreshes the results; nothing happens if it is already that text. */
     static void setSearchText(String text) {
         String value = text == null ? "" : text;
