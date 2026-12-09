@@ -69,6 +69,10 @@ neoForge {
             if (findProperty('bei_quickplay')) {
                 programArguments.addAll('--quickPlaySingleplayer', findProperty('bei_quickplay').toString())
             }
+            // gradlew runClient -Pbei_connect=<host:port> joins that multiplayer server at once (a dev server from runServer).
+            if (findProperty('bei_connect')) {
+                programArguments.addAll('--quickPlayMultiplayer', findProperty('bei_connect').toString())
+            }
         }
 
         server {

@@ -70,6 +70,10 @@ minecraft {
             if (findProperty('bei_quickplay')) {
                 args '--quickPlaySingleplayer', findProperty('bei_quickplay').toString()
             }
+            // gradlew runClient -Pbei_connect=<host:port> joins that multiplayer server at once (a dev server from runServer).
+            if (findProperty('bei_connect')) {
+                args '--quickPlayMultiplayer', findProperty('bei_connect').toString()
+            }
             property 'forge.logging.markers', 'REGISTRIES'
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"

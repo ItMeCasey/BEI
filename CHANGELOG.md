@@ -13,7 +13,7 @@ Cheat mode gives the entry you clicked, the recipe popup shows the recipes of th
 - A station tab's tooltip names the station. A category that gives no title (Barely Tinkered's) now uses its station item's name, then its id, instead of showing only the recipe count.
 - Nothing behind the recipe popup reacts while the mouse is over it: the game screen's own slot tooltip is cancelled there, and the item browser's hover is only switched off under the popup, so the list still shows its tooltips beside it.
 - The recipe popup's title is the clicked entry's own name (a variant's, not the item's default stack's), and a recipe that the server synced and a plugin card also describes (same id) is listed once, as the plugin's card, instead of twice.
-- Bookmarks tell variants apart: a bookmark on a part, potion or enchanted book keeps the stack's data (saved as the item id plus the encoded stack), so two variants of one item are two bookmarks. A plain item keeps its old plain-id bookmark, so existing saved bookmarks still work. The JEI bridge still bookmarks by item id.
+- Bookmarks tell variants apart: a bookmark on a part, potion or enchanted book keeps the stack's data (saved as the item id plus the encoded stack), so two variants of one item are two bookmarks. A plain item keeps its old plain-id bookmark, so existing saved bookmarks still work. A variant that equals one already bookmarked toggles that same bookmark, however its data was put together, and the strip finds a variant by item and data (read back once and cached) instead of by comparing saved text. A saved variant bookmark whose data a mod update changed no longer matches and drops out of the strip. The JEI bridge still bookmarks by item id.
 
 ## 2026.11.21, all ten builds (not released)
 

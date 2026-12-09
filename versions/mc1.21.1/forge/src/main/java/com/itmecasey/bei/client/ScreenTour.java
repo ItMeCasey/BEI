@@ -89,7 +89,66 @@ final class ScreenTour {
         wait = next == null ? 0 : next.delay();
     }
 
+    /**
+     * {@code BEI_SCREENS=variantgive}: in cheat mode, a real click on one cell of the browser grid after a search
+     * ({@code BEI_VARIANT_SEARCH}, default {@code &minecraft:potion}; {@code BEI_VARIANT_CELL}, default 0), then the
+     * inventory is logged with each stack's data, so a variant entry (a potion, an enchanted book) can be checked to arrive as itself.
+     */
+    private static final boolean VARIANT_GIVE = "variantgive".equals(System.getenv("BEI_SCREENS"));
+
+    private static void planVariantGive() {
+        String search = System.getenv("BEI_VARIANT_SEARCH") == null ? "&minecraft:potion" : System.getenv("BEI_VARIANT_SEARCH");
+        int cell = System.getenv("BEI_VARIANT_CELL") == null ? 0 : Integer.parseInt(System.getenv("BEI_VARIANT_CELL"));
+        then(0, () -> {
+            server("clear @p");
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            BeiConfig.setCheatTarget(BeiConfig.CheatTarget.INVENTORY);
+            game.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> {
+        });
+        then(20, () -> {
+            Cheats.toggle();
+            logVariants("before");
+        });
+        for (String one : search.split("[|]")) {
+            then(60, () -> BrowserPanel.setSearchText(one));
+            then(20, () -> realClick(cell));
+            then(40, () -> logVariants("after click on " + one));
+        }
+    }
+
+    private static void realClick(int index) {
+        int[] at = BrowserPanel.cellCenter(index);
+        Minecraft game = Minecraft.getInstance();
+        if (at == null || !(game.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)) {
+            Bei.LOGGER.warn("BEI-SCR no cell {} to click", index);
+            return;
+        }
+        boolean used = BrowserPanel.mouseClicked(screen, new com.itmecasey.bei.client.input.MouseButtonEvent(at[0], at[1], 0, 0));
+        Bei.LOGGER.info("BEI-SCR clicked cell {} at {},{} used={}", index, at[0], at[1], used);
+    }
+
+    private static void logVariants(String label) {
+        var player = Minecraft.getInstance().player;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            var stack = player.getInventory().getItem(i);
+            if (!stack.isEmpty()) {
+                Bei.LOGGER.info("BEI-SCR variant {} slot {}: {}x {} [{}] patch={}", label, i, stack.getCount(), stack.getItem(),
+                        stack.getHoverName().getString(), stack.getComponentsPatch());
+            }
+        }
+    }
+
     private static void plan() {
+        if (VARIANT_GIVE) {
+            planVariantGive();
+            return;
+        }
         then(0, () -> {
             server("difficulty peaceful", "kill @e[type=!player]", "time set noon", "weather clear", "clear @p", "give @p minecraft:oak_planks 8", "give @p minecraft:iron_ingot 12",
                     "give @p minecraft:stick 6", "give @p minecraft:coal 8", "give @p minecraft:diamond 3",

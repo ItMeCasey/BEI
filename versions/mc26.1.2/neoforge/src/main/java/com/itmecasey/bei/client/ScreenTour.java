@@ -169,7 +169,58 @@ final class ScreenTour {
         then(2, () -> BrowserPanel.showFluids(false));
     }
 
+    /**
+     * {@code BEI_SCREENS=variantgive}: in cheat mode, a real click on one cell of the browser grid after a search
+     * ({@code BEI_VARIANT_SEARCH}, default {@code &minecraft:potion}; {@code BEI_VARIANT_CELL}, default 0), then the
+     * inventory is logged with each stack's data, so a variant entry (a part, a potion) can be checked to arrive as itself.
+     */
+    private static final boolean VARIANT_GIVE = "variantgive".equals(System.getenv("BEI_SCREENS"));
+
+    private static void planVariantGive() {
+        String search = System.getenv("BEI_VARIANT_SEARCH") == null ? "&minecraft:potion" : System.getenv("BEI_VARIANT_SEARCH");
+        int cell = System.getenv("BEI_VARIANT_CELL") == null ? 0 : Integer.parseInt(System.getenv("BEI_VARIANT_CELL"));
+        then(0, () -> {
+            server("clear @p");
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            BeiConfig.setCheatTarget(BeiConfig.CheatTarget.INVENTORY);
+            game.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> {
+        });
+        then(20, () -> {
+            Cheats.toggle();
+            logVariants("before");
+        });
+        for (String one : search.split("\\|")) {
+            then(60, () -> BrowserPanel.search(one));
+            then(20, () -> {
+                Bei.LOGGER.info("BEI-SCR before click: cheats={} popup={}", Cheats.enabled(), RecipePopup.isOpen());
+                realClick(cell);
+            });
+            then(40, () -> logVariants("after click on " + one));
+        }
+    }
+
+    private static void logVariants(String label) {
+        var player = Minecraft.getInstance().player;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            var stack = player.getInventory().getItem(i);
+            if (!stack.isEmpty()) {
+                Bei.LOGGER.info("BEI-SCR variant {} slot {}: {}x {} [{}] patch={}", label, i, stack.getCount(), stack.getItem(),
+                        stack.getHoverName().getString(), stack.getComponentsPatch());
+            }
+        }
+    }
+
     private static void plan() {
+        if (VARIANT_GIVE) {
+            planVariantGive();
+            return;
+        }
         if (CHEAT_ONLY) {
             planCheat();
             return;
