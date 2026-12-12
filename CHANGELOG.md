@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.2, NeoForge and Forge 26.3
+
+- Fixed: dragging a scrollbar or a window did not follow the mouse. Minecraft 26.3 numbers the mouse buttons 1 (left), 2 (middle) and 3 (right).
+
 ## 2026.12.1, all ten builds
 
 Cheat mode gives the entry you clicked, the recipe popup shows the recipes of that exact entry, and it no longer closes on an outside click.

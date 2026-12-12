@@ -144,7 +144,7 @@ public final class Ui {
                 ACTIVE_BUTTON.setAccessible(true);
             }
             Object active = ACTIVE_BUTTON.get(game.mouseHandler);
-            return active instanceof net.minecraft.client.input.MouseButtonInfo info && info.button() == 0;
+            return active instanceof net.minecraft.client.input.MouseButtonInfo info && MouseButtons.isLeft(info.button());
         } catch (ReflectiveOperationException | RuntimeException e) {
             return game.mouseHandler.isLeftPressed();
         }
