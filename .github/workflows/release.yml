@@ -96,7 +96,7 @@ jobs:
           files: dist/**/*.jar
           name: Barely Enough Items ${{ inputs.tag || github.ref_name }} for ${{ matrix.loader }} ${{ matrix.mc }}
           version: ${{ inputs.tag || github.ref_name }}
-          version-type: release
+          version-type: beta
           loaders: ${{ matrix.loader }}
           game-versions: ${{ matrix.mc }}
           java: ${{ matrix.java }}
