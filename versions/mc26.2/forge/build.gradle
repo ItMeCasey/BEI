@@ -55,6 +55,7 @@ minecraft {
     runs {
         configureEach {
             workingDir = layout.projectDirectory.dir('run')
+            args '--mixin.config=bei.mixins.json'
 
             systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
             // The example plugin (and only it) switches on for development runs.
@@ -97,6 +98,11 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+// Forge finds mixins by this manifest entry (not by mods.toml); without it none of them load
+tasks.named('jar', Jar) {
+    manifest { attributes('MixinConfigs': 'bei.mixins.json') }
 }
 
 // mods.toml and pack.mcmeta are templates: this fills in their ${} values from gradle.properties

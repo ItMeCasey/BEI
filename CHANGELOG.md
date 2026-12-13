@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.2, Forge 1.21.1, 26.1.2, 26.2 and 26.3
+
+- Fixed: the world behind inventories and other container screens was still dimmed. The setting that keeps it bright never loaded in the Forge files.
+
 ## 2026.12.2, NeoForge and Forge 26.3
 
 - Fixed: dragging a scrollbar or a window did not follow the mouse. Minecraft 26.3 numbers the mouse buttons 1 (left), 2 (middle) and 3 (right).
