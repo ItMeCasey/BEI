@@ -63,7 +63,12 @@ jobs:
         working-directory: versions/${{ matrix.dir }}
         run: |
           chmod +x gradlew
-          ./gradlew build --console=plain
+          ./gradlew build apiJar --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-${{ matrix.mc }}-${{ matrix.loader }}
+          path: versions/${{ matrix.dir }}/build/libs/*-api.jar
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: jar-${{ matrix.mc }}-${{ matrix.loader }}
@@ -106,6 +111,36 @@ jobs:
         with:
           name: release-${{ matrix.mc }}-${{ matrix.loader }}
           path: dist/**/*.jar
+
+  # The API jars go to our Maven as com.itmecasey:bei-api:<mc>-<loader>-<version>. Needs the repository secrets MAVEN_SSH_KEY,
+  # MAVEN_SSH_TARGET and MAVEN_SSH_KNOWN_HOSTS; without them it only prints a warning. A version already there is left alone.
+  maven:
+    name: Our Maven
+    needs: [plan, build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.tag || github.ref_name }}
+      MAVEN_SSH_KEY: ${{ secrets.MAVEN_SSH_KEY }}
+      MAVEN_SSH_TARGET: ${{ secrets.MAVEN_SSH_TARGET }}
+      MAVEN_SSH_KNOWN_HOSTS: ${{ secrets.MAVEN_SSH_KNOWN_HOSTS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: api-*
+          path: api
+      - run: |
+          if [ -z "$MAVEN_SSH_KEY" ] || [ -z "$MAVEN_SSH_TARGET" ] || [ -z "$MAVEN_SSH_KNOWN_HOSTS" ]; then
+            echo "::warning::The MAVEN_SSH_* secrets are not set; the API jars are not on our Maven."
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$MAVEN_SSH_KEY" > ~/.ssh/maven_key && chmod 600 ~/.ssh/maven_key
+          printf '%s\n' "$MAVEN_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          MAVEN_SSH_KEY_FILE=~/.ssh/maven_key python3 .github/scripts/publish_maven.py --artifact bei-api --mod bei --jars api --version "$VERSION"
 
   github-release:
     name: GitHub release
