@@ -5,7 +5,8 @@
 - Unit tests (`gradlew test`, 49 tests) and compile pass on NeoForge 26.4 and Forge 26.4. `build apiJar` succeeds on both, and `publish_maven.py --dry-run` lists `bei-api:26.4-forge-2026.12.3` and `26.4-neoforge-2026.12.3` (22 classes each).
 - Dedicated server (`runServer`) starts with BEI on both loaders and prints Done, with no client-class errors. Forge logs a netty kqueue error in its debug-file appender (a dev-environment quirk).
 - Real-client screen tour (`BEI_SCREENS`, isolated launcher) on NeoForge 26.4: 16 frames in `docs/frames/neoforge-26.4` (browser, search, variants, recipe popup, stations, uses, settings, theme, cheat mode, planner, HUD). The first run found that the container screen's `hoveredSlot` field is gone in 26.4; `Ui` now calls `getHoveredSlot()`.
-- Not run in a client: Forge 26.4 (its `Ui` still uses `getSlotUnderMouse()`), and no client joined a dedicated server.
+- Forge 26.4: same tour, 16 frames in `docs/frames/forge-26.4`, `BEI-SCR done`, no errors beyond the offline Realms 401.
+- Not run: a client joined to a dedicated server.
 
 ## 2026.12.1: every build and a dedicated server
 
