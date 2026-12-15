@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.3, NeoForge and Forge 26.4 (new builds)
+
+- BEI for Minecraft 26.4: NeoForge 26.4.0.19-beta and Forge 67.0.4. Everything the 26.3 builds do, including the JEI plugin bridge (built against JEI's 26.4 API, 32.5.0.10) and the public `bei-api` jar.
+- Other builds are unchanged and keep their versions.
+
 ## 2026.12.2, Forge 1.21.1, 26.1.2, 26.2 and 26.3
 
 - Fixed: the world behind inventories and other container screens was still dimmed. The setting that keeps it bright never loaded in the Forge files.

@@ -110,3 +110,19 @@ Supported and drawn for real: `createDrawable`, `drawableBuilder` (`setTextureSi
 ### Recipe transfer
 
 Typed handlers (`IRecipeTransferHandler`), universal handlers and slot-range handlers (`addRecipeTransferHandler(menuClass, menuType, recipeType, ...)`) become one BEI handler per menu class. Transfer listeners (`addRecipeTransferListener`) hear `beforeRecipeTransfer` and `afterRecipeTransfer` with a context and the result of every click. The handler is asked with `doTransfer` false to decide the plus button (enabled, dimmed with the handler's message, or hidden) and with `doTransfer` true on a click. Slot-range handlers move items with ordinary slot clicks (BEI sends no packets). Vanilla crafting recipes are handed to handlers as the game's recipe object on 1.20.1 and 1.21.1. On 26.x the client keeps no recipe objects, so BEI builds a `RecipeHolder` of a shaped or shapeless recipe from the recipe it received from the server (the ingredients, shape and result); this needs BEI on the server, which is also what supplies BEI's recipe list there.
+
+## 26.4
+
+`versions/mc26.4` (Forge and NeoForge) starts as a copy of 26.3. Core's 26.4 builds hit the same API changes. What changed from 26.3:
+
+| Area | 26.3 | 26.4 |
+|---|---|---|
+| Screen and widget render | `extractRenderState(g, mouseX, mouseY, partialTick)` | `extractRenderState(g)`; the mouse is `g.mouseX()` and `g.mouseY()` |
+| Blit pipeline | `RenderPipelines.GUI_TEXTURED` | `GuiPipeline.TEXTURED` (`net.minecraft.client.gui`) |
+| NeoForge screen render event | `event.getMouseX()` and `getMouseY()` | read from `event.getGuiGraphics()` |
+| NeoForge HUD layer | `RegisterGuiLayersEvent`, layer takes `(graphics, DeltaTracker)` | `RegisterHudLayersEvent`, layer takes `(graphics)` |
+| Fluid bucket | `Fluid.getBucket()` returns an `Item` | returns a `ResourceKey<Item>`; looked up in `BuiltInRegistries.ITEM` |
+| Fluid name | `fluid.getFluidType().getDescription()` | no `FluidType`; the `fluid.<namespace>.<path>` translation key when it exists, else the registry path |
+| `FormattedText.getString()` | no argument | `getString(int)` |
+| Registry buffer | `buf.registryAccess()` | `buf.registries()` and `buf.ids()` |
+| Left mouse state | `mouseHandler.isLeftPressed()` | gone; the `activeButton` field is read, with `false` as the fallback |

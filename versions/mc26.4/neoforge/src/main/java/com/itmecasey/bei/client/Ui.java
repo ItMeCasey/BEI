@@ -356,7 +356,18 @@ public final class Ui {
     private static final java.lang.reflect.Field LEFT_POS = field("leftPos");
     private static final java.lang.reflect.Field TOP_POS = field("topPos");
     private static final java.lang.reflect.Field IMAGE_WIDTH = field("imageWidth");
-    private static final java.lang.reflect.Field HOVERED_SLOT = field("hoveredSlot");
+    /** 26.4 keeps the hovered slot as a protected {@code getHoveredSlot()} that returns the slot's widget. */
+    private static final java.lang.reflect.Method HOVERED_SLOT = hoveredMethod();
+
+    private static java.lang.reflect.Method hoveredMethod() {
+        try {
+            var m = net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredMethod("getHoveredSlot");
+            m.setAccessible(true);
+            return m;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("AbstractContainerScreen.getHoveredSlot is missing", e);
+        }
+    }
 
     /** Left edge of the open container screen's background (NeoForge 26.3 has no public getter for it). */
     public static int guiLeft(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
@@ -388,8 +399,9 @@ public final class Ui {
     /** The slot under the mouse in the open container screen, or null. */
     public static net.minecraft.world.inventory.Slot hoveredSlot(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
         try {
-            return (net.minecraft.world.inventory.Slot) HOVERED_SLOT.get(screen);
-        } catch (IllegalAccessException e) {
+            var widget = (net.minecraft.client.gui.components.inventory.SlotWidget) HOVERED_SLOT.invoke(screen);
+            return widget == null ? null : widget.slot();
+        } catch (ReflectiveOperationException e) {
             return null;
         }
     }

@@ -1,5 +1,12 @@
 # Testing
 
+## 2026.12.3: NeoForge and Forge 26.4 (new builds)
+
+- Unit tests (`gradlew test`, 49 tests) and compile pass on NeoForge 26.4 and Forge 26.4. `build apiJar` succeeds on both, and `publish_maven.py --dry-run` lists `bei-api:26.4-forge-2026.12.3` and `26.4-neoforge-2026.12.3` (22 classes each).
+- Dedicated server (`runServer`) starts with BEI on both loaders and prints Done, with no client-class errors. Forge logs a netty kqueue error in its debug-file appender (a dev-environment quirk).
+- Real-client screen tour (`BEI_SCREENS`, isolated launcher) on NeoForge 26.4: 16 frames in `docs/frames/neoforge-26.4` (browser, search, variants, recipe popup, stations, uses, settings, theme, cheat mode, planner, HUD). The first run found that the container screen's `hoveredSlot` field is gone in 26.4; `Ui` now calls `getHoveredSlot()`.
+- Not run in a client: Forge 26.4 (its `Ui` still uses `getSlotUnderMouse()`), and no client joined a dedicated server.
+
 ## 2026.12.1: every build and a dedicated server
 
 - Cheat mode gives the clicked variant, in a real client on all ten builds (isolated launcher, `BEI_SCREENS=variantgive`, real clicks on grid cells, singleplayer, search `&minecraft:potion` cell 1 and `&minecraft:enchanted_book` cell 1): NeoForge and Forge 26.3, 26.2 and 26.1.2, NeoForge and Forge 1.21.1, Forge 1.20.1. Each gave a Mundane Potion with its `potion_contents` (a `Potion` tag on 1.20.1) and an Enchanted Book with its stored enchantments (Aqua Affinity on 26.x and 1.21.1, Protection 4 on 1.20.1). The 1.20.1 NeoForge build has the same source as Forge; its dev client cannot start (its dev run is plain Forge 47.1.47 and the mod needs NeoForge 47.1.106), so it was not run.
