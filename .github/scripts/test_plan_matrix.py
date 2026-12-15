@@ -89,7 +89,7 @@ class SyntheticChanges(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(matrix, {"include": [{"dir": "mc1.20.1/forge", "id": "mc1.20.1-forge", "java": 17}]})
         self.assertEqual(any_, "true")
-        self.assertEqual(len(pm.ALL), 10)
+        self.assertEqual(len(pm.ALL), 12)
 
     def test_files_option_with_nothing_to_build(self):
         code, matrix, any_ = run_script("build", "--files", "PROJECT_STATUS.md")
@@ -122,7 +122,7 @@ class RealCommits(unittest.TestCase):
         self.assertEqual(dirs(pm.plan_build(git_diff("9ffcbee^", "9ffcbee"))), sorted(pair("26.2") + pair("26.3")))
 
     def test_all_builds_commit(self):
-        self.assertEqual(dirs(pm.plan_build(git_diff("44a6f57^", "44a6f57"))), EVERY)
+        self.assertEqual(dirs(pm.plan_build(git_diff("44a6f57^", "44a6f57"))), [d for d in EVERY if not d.startswith("mc26.4/")])
 
     def test_gitattributes_commit_is_everything(self):
         self.assertEqual(dirs(pm.plan_build(git_diff("e091f66^", "e091f66"))), EVERY)
@@ -158,7 +158,7 @@ class ReleaseMode(unittest.TestCase):
 
     def test_release_entries_keep_dir_java_mc_loader(self):
         entry = pm.release_entry(pm.ALL[0])
-        self.assertEqual(entry, {"dir": "mc26.3/forge", "java": 25, "mc": "26.3", "loader": "forge"})
+        self.assertEqual(entry, {"dir": "mc26.4/forge", "java": 25, "mc": "26.4", "loader": "forge"})
 
     def test_real_repo_current_versions(self):
         current = pm.module_version("mc26.3/forge", ROOT)

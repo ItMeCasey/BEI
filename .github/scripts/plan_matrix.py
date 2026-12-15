@@ -21,6 +21,8 @@ import sys
 
 # (dir under versions/, id, java, mc, loader)
 ALL = [
+    ("mc26.4/forge", "mc26.4-forge", 25, "26.4", "forge"),
+    ("mc26.4/neoforge", "mc26.4-neoforge", 25, "26.4", "neoforge"),
     ("mc26.3/forge", "mc26.3-forge", 25, "26.3", "forge"),
     ("mc26.3/neoforge", "mc26.3-neoforge", 25, "26.3", "neoforge"),
     ("mc26.2/forge", "mc26.2-forge", 25, "26.2", "forge"),
