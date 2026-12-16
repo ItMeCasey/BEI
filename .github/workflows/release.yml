@@ -21,9 +21,9 @@ permissions:
   contents: write
 jobs:
   ci:
-    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@migrate14
+    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@v2026.12.8
     with:
-      ci_ref: migrate14
+      ci_ref: v2026.12.8
       release_type: ${{ inputs.release_type || 'beta' }}
       publish: ${{ inputs.publish || false }}
       dry_run: ${{ inputs.dry_run || false }}
