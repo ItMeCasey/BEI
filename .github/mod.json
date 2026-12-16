@@ -1,0 +1,16 @@
+{
+  "id": "bei",
+  "name": "Barely Enough Items",
+  "layout": "versions/mc{mc}/{loader}",
+  "tasks": [
+    "build",
+    "apiJar"
+  ],
+  "curseforge": {
+    "project_id": 1783910
+  },
+  "maven_api": {
+    "artifact": "bei-api",
+    "package": "com/itmecasey/bei/api/"
+  }
+}
