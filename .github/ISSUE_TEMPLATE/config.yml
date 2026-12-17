@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: No GitHub account? Report on Discord
+    url: https://discord.gg/h9SVCcDsxr
+    about: Post it in the mod's Discord channels instead.
   - name: Guides and how-tos
     url: https://itmecasey.com/wiki/bei/
     about: Install steps, keys, themes, datapacks, the Master Blueprint and the FAQ.
