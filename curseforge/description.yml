@@ -1,0 +1,38 @@
+folder: BEI
+name: Barely Enough Items (BEI)
+discord: https://discord.gg/h9SVCcDsxr
+summary: A fast, minimal item and recipe viewer with a crafting planner pinned to your HUD.
+intro: The item browser sits against the edge of your inventory, recipes open in a slim popup, and the Master Blueprint breaks any item
+  down into a crafting plan.
+sections:
+- header: features
+  title: Features
+  text: '- **Item browser** with search by name, `@mod`, `#tag` and tooltip text.
+
+    - **Recipe popup** grouped by station, with a `+` button that fills the crafting grid for you.
+
+    - **Master Blueprint:** press `P` on an item to get its full crafting tree and a percent-done HUD.
+
+    - **Themes:** dark and light built in, and more from datapacks.
+
+    - **Cheat mode** for creative worlds.'
+- header: compat
+  title: Compatibility
+  text: '- ModJS scripts can hide and group items and add information pages
+
+    - Datapacks can add themes, group items and hide items
+
+    - A plugin API for mods that add their own recipe types'
+faq:
+- - Does it need to be on the server?
+  - Search works from the client alone. Some recipes, themes and cheat mode need it on the server too.
+- - Does it work with JEI?
+  - No. BEI is its own viewer with its own plugin API.
+- - Can I use it in my modpack?
+  - Yes.
+series: ItMeCasey
+related:
+- SMWTI
+- ControlF
+- ModJS
+wiki: https://itmecasey.com/wiki/bei/
