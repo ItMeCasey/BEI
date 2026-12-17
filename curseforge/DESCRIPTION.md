@@ -1,5 +1,7 @@
 ![Barely Enough Items](https://raw.githubusercontent.com/ItMeCasey/BEI/main/branding/banners/banner.png)
 
+[![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/h9SVCcDsxr) [![Wiki](https://img.shields.io/badge/Wiki-Read-2ea44f)](https://itmecasey.com/wiki/bei/)
+
 **Find any item, see every recipe, and plan the whole craft, in a viewer that stays out of your way.**
 
 Barely Enough Items (BEI) is a minimalist, fast item and recipe viewer for Minecraft on Forge and NeoForge. The item browser sits against the right edge of inventory screens, recipes open in a slim popup grouped by station, and the Master Blueprint breaks any item into a nested crafting plan pinned to your HUD.
