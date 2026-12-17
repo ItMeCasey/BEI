@@ -1,0 +1,145 @@
+{
+  "name": "Barely Enough Items",
+  "jar": "versions/mc1.21.1/neoforge/build/libs/bei-neoforge-1.21.1-2026.*[0-9].jar",
+  "preset": "homestead",
+  "setup": [
+    {
+      "cmd": "gamerule doDaylightCycle false"
+    },
+    {
+      "cmd": "gamerule doWeatherCycle false"
+    },
+    {
+      "cmd": "gamerule doMobSpawning false"
+    },
+    {
+      "cmd": "gamerule announceAdvancements false"
+    },
+    {
+      "cmd": "time set 4200"
+    },
+    {
+      "cmd": "weather clear"
+    },
+    {
+      "cmd": "kill @e[type=!player]"
+    },
+    {
+      "cmd": "clear @s"
+    },
+    {
+      "cmd": "item replace entity @s hotbar.0 with minecraft:iron_pickaxe"
+    },
+    {
+      "cmd": "item replace entity @s hotbar.1 with minecraft:piston"
+    },
+    {
+      "cmd": "item replace entity @s hotbar.2 with minecraft:bookshelf"
+    },
+    {
+      "cmd": "recipe give @s *"
+    },
+    {
+      "hud": true
+    },
+    {
+      "cmd": "tp @s 0.5 -60 -7 0 5"
+    },
+    {
+      "cmd": "gamemode survival"
+    },
+    {
+      "gui_scale": 4
+    },
+    {
+      "wait": 60
+    }
+  ],
+  "shots": [
+    {
+      "file": "bei_demo.gif",
+      "record": "demo",
+      "title": "Every recipe, one key",
+      "description": "The item list sits beside your inventory. Hover anything and press R to see how it's made.",
+      "zoom": 1.0,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "steps": [
+        {
+          "press": "key.inventory"
+        },
+        {
+          "wait": 40
+        },
+        {
+          "mouse": [
+            0.95,
+            0.95
+          ]
+        },
+        {
+          "wait": 10
+        },
+        {
+          "record": "demo"
+        },
+        {
+          "wait": 30
+        },
+        {
+          "mouse": [
+            0.3736842105263158,
+            0.7523540489642184
+          ]
+        },
+        {
+          "wait": 20
+        },
+        {
+          "key": 82
+        },
+        {
+          "wait": 38
+        },
+        {
+          "key": 256
+        },
+        {
+          "wait": 15
+        },
+        {
+          "mouse": [
+            0.4052631578947368,
+            0.7523540489642184
+          ]
+        },
+        {
+          "wait": 15
+        },
+        {
+          "key": 82
+        },
+        {
+          "wait": 38
+        },
+        {
+          "key": 256
+        },
+        {
+          "wait": 10
+        },
+        {
+          "record": null
+        },
+        {
+          "close": true
+        },
+        {
+          "wait": 5
+        }
+      ]
+    }
+  ]
+}
