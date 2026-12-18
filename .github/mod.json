@@ -12,5 +12,6 @@
   "maven_api": {
     "artifact": "bei-api",
     "package": "com/itmecasey/bei/api/"
-  }
+  },
+  "strip_from_jar": "ShotTour"
 }
