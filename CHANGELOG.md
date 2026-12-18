@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.4, all builds
+
+- Fixed: the game froze when you rejoined a world. After the first join, BEI built its information pages for JEI plugins while the server's recipes arrived, and each page waited up to 10 seconds for the render thread while the render thread waited for BEI. A page no longer waits for the render thread: it estimates its height and wraps its text when it is drawn.
+
 ## 2026.12.3, NeoForge and Forge 26.4 (new builds)
 
 - BEI for Minecraft 26.4: NeoForge 26.4.0.19-beta and Forge 67.0.4. Everything the 26.3 builds do, including the JEI plugin bridge (built against JEI's 26.4 API, 32.5.0.10) and the public `bei-api` jar.

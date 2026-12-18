@@ -261,14 +261,10 @@ public final class ModJsCompat {
         if (game.isSameThread()) {
             return wrap.get();
         }
-        try {
-            return game.submit(wrap).get(10, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | RuntimeException e) {
-            return null;
-        }
+        // A worker thread must not wait for the render thread: the render thread can be waiting for a lock this worker holds
+        // (JeiHooks and JeiBridge are static synchronized), which froze the game for 10 seconds per page. Return null instead;
+        // the caller estimates the card height and the card wraps its text when it is drawn.
+        return null;
     }
 
     private static void paintInfo(GuiGraphicsExtractor graphics, List<List<FormattedCharSequence>> paragraphs) {
