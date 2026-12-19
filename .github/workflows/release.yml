@@ -14,22 +14,27 @@ on:
         type: boolean
         default: false
       dry_run:
-        description: Print the CurseForge upload plan, uploading nothing
+        description: Print the CurseForge upload plan, building and uploading nothing
         type: boolean
         default: false
       from_release:
         description: 'Upload the jars of this existing release tag without building (for example v2026.12.2)'
         type: string
         default: ''
+      targets:
+        description: 'Optional comma-separated loaders or targets to build/release (e.g. forge-26.3 or forge)'
+        type: string
+        default: ''
 permissions:
   contents: write
 jobs:
   ci:
-    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@v2026.12.18
+    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@v2026.12.19
     with:
-      ci_ref: v2026.12.18
+      ci_ref: v2026.12.19
       release_type: ${{ inputs.release_type || 'beta' }}
       publish: ${{ inputs.publish || false }}
       dry_run: ${{ inputs.dry_run || false }}
       from_release: ${{ inputs.from_release || '' }}
+      targets: ${{ inputs.targets || '' }}
     secrets: inherit
