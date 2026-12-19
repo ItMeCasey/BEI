@@ -187,4 +187,10 @@ public final class JeiHooks {
         }
         return false;
     }
+
+    public static void onDisconnect() {
+        for (Slot slot : ALL) {
+            slot.call("onRuntimeUnavailable", new Class<?>[0], new Object[0], null);
+        }
+    }
 }

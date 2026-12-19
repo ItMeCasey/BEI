@@ -231,6 +231,24 @@ public final class Ui {
         }
     }
 
+    /** A crisp 6x8 pixel ribbon bookmark glyph (solid when filled, 1px outline when hollow). */
+    public static void bookmarkGlyph(GuiGraphicsExtractor g, int x, int y, boolean filled, int color) {
+        if (filled) {
+            g.fill(x, y, x + 6, y + 6, color);
+            g.fill(x, y + 6, x + 2, y + 7, color);
+            g.fill(x + 4, y + 6, x + 6, y + 7, color);
+            g.fill(x, y + 7, x + 1, y + 8, color);
+            g.fill(x + 5, y + 7, x + 6, y + 8, color);
+        } else {
+            g.fill(x, y, x + 6, y + 1, color);
+            g.fill(x, y + 1, x + 1, y + 8, color);
+            g.fill(x + 5, y + 1, x + 6, y + 8, color);
+            g.fill(x + 1, y + 6, x + 2, y + 7, color);
+            g.fill(x + 4, y + 6, x + 5, y + 7, color);
+            g.fill(x + 2, y + 5, x + 4, y + 6, color);
+        }
+    }
+
     // ---- tooltips -------------------------------------------------------------------------------
 
     /** A one-line tooltip. */

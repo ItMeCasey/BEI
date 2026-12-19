@@ -40,18 +40,25 @@ public final class RecipePopup {
     private static final int CARD_GAP = 4;
     private static final int STATION = 20;
 
-    /** What the popup shows: the recipes of an item, or (with a type) every recipe of one category. */
-    private record Entry(Item item, boolean uses, @Nullable String type, @Nullable ItemStack variant) {
+    /** What the popup shows: the recipes of an item, every recipe of one category, or a single bookmarked recipe. */
+    private record Entry(Item item, boolean uses, @Nullable String type, @Nullable ItemStack variant, @Nullable String pinnedRecipeId) {
         Entry(Item item, boolean uses) {
-            this(item, uses, null, null);
+            this(item, uses, null, null, null);
         }
 
         Entry(Item item, boolean uses, @Nullable String type) {
-            this(item, uses, type, null);
+            this(item, uses, type, null, null);
+        }
+
+        Entry(Item item, boolean uses, @Nullable String type, @Nullable ItemStack variant) {
+            this(item, uses, type, variant, null);
         }
     }
 
-    private record Hit(int x, int y, ItemStack stack) {
+    private record Hit(int x, int y, ItemStack stack, List<ItemStack> options) {
+    }
+
+    private record HeaderHit(int x, int y, int w, int h, String typeKey) {
     }
 
     private record Button(int x, int y, BeiRecipe recipe, boolean handler) {
@@ -77,7 +84,12 @@ public final class RecipePopup {
     private static final List<Button> PLUS = new ArrayList<>();
     private static final List<Dimmed> DIMMED = new ArrayList<>();
     private static final List<Button> PROJECT = new ArrayList<>();
+    private static final List<Button> BOOKMARK_BTNS = new ArrayList<>();
+    private static final List<HeaderHit> HEADERS = new ArrayList<>();
     private static final List<StationButton> STATIONS = new ArrayList<>();
+    private static @Nullable String hoveredPlusRecipeId;
+    private static long frozenSecond;
+    private static boolean wasShiftFrozen;
     /** The area each custom card painted this frame, for the painter's tooltips. */
     private record CustomArea(int x, int y, BeiRecipe recipe) {
     }
@@ -155,6 +167,22 @@ public final class RecipePopup {
         page = 0;
     }
 
+    /** Opens the popup directly to one specific recipe (e.g., from a recipe bookmark). */
+    public static void openRecipe(BeiRecipe recipe) {
+        if (recipe == null) {
+            return;
+        }
+        Item icon = !recipe.outputs().isEmpty() ? recipe.outputs().get(0).getItem()
+                : !recipe.stations().isEmpty() ? recipe.stations().get(0).getItem()
+                : Items.BOOK;
+        SettingsPopup.close();
+        HISTORY.push(new Entry(icon, false, null, null, recipe.id()));
+        FORWARD.clear();
+        selectedKey = null;
+        scroll = 0;
+        page = 0;
+    }
+
     public static void close() {
         barDragging = false;
         HISTORY.clear();
@@ -213,6 +241,12 @@ public final class RecipePopup {
     private static long cachedAt;
 
     private static List<BeiRecipe> recipes(Entry entry) {
+        if (entry.pinnedRecipeId() != null) {
+            BeiRecipe pinned = RecipeIndex.byId(entry.pinnedRecipeId());
+            if (pinned != null) {
+                return List.of(pinned);
+            }
+        }
         if (entry.type() != null) {
             return RecipeIndex.ofType(entry.type());
         }
@@ -486,9 +520,22 @@ public final class RecipePopup {
         PLUS.clear();
         DIMMED.clear();
         PROJECT.clear();
+        BOOKMARK_BTNS.clear();
+        HEADERS.clear();
         CUSTOM.clear();
         frameMouseX = mx;
         frameMouseY = my;
+        long rawSecond = System.currentTimeMillis() / 1000;
+        boolean freeze = Minecraft.getInstance().hasShiftDown() && Ui.in(mx, my, px, bodyTop, pw, bodyBottom - bodyTop);
+        if (freeze) {
+            if (!wasShiftFrozen) {
+                frozenSecond = rawSecond;
+                wasShiftFrozen = true;
+            }
+        } else {
+            wasShiftFrozen = false;
+        }
+        long displaySecond = freeze ? frozenSecond : rawSecond;
         if (list.isEmpty()) {
             totalPages = 1;
             page = 0;
@@ -501,11 +548,10 @@ public final class RecipePopup {
             totalPages = Math.max(1, pages.size());
             page = Math.max(0, Math.min(page, totalPages - 1));
             g.enableScissor(px, bodyTop, px + pw, bodyBottom);
-            long second = System.currentTimeMillis() / 1000;
             int y = bodyTop;
             for (BeiRecipe recipe : pages.get(page)) {
                 int h = cardHeight(recipe);
-                drawCard(g, font, recipe, px + 6, y, pw - 12, h, second);
+                drawCard(g, font, recipe, px + 6, y, pw - 12, h, displaySecond);
                 y += h + CARD_GAP;
             }
             g.disableScissor();
@@ -523,12 +569,11 @@ public final class RecipePopup {
             }
             scroll = Math.max(0, Math.min(scroll, Math.max(0, total - viewport)));
             g.enableScissor(px, bodyTop, px + pw, bodyBottom);
-            long second = System.currentTimeMillis() / 1000;
             int y = bodyTop - scroll;
             for (BeiRecipe recipe : list) {
                 int h = cardHeight(recipe);
                 if (y + h >= bodyTop && y <= bodyBottom) {
-                    drawCard(g, font, recipe, px + 6, y, pw - 12 - (total > viewport ? 8 : 0), h, second);
+                    drawCard(g, font, recipe, px + 6, y, pw - 12 - (total > viewport ? 8 : 0), h, displaySecond);
                 }
                 y += h + CARD_GAP;
             }
@@ -561,6 +606,7 @@ public final class RecipePopup {
                 tip = "bei.tip.next_page";
             }
         }
+        hoveredPlusRecipeId = null;
         if (Ui.in(mx, my, px, bodyTop, pw, bodyBottom - bodyTop)) {
             for (CustomArea area : CUSTOM) {
                 var painter = area.recipe().category().painter();
@@ -574,6 +620,7 @@ public final class RecipePopup {
             }
             for (Button plus : PLUS) {
                 if (Ui.in(mx, my, plus.x(), plus.y(), 12, 12)) {
+                    hoveredPlusRecipeId = plus.recipe().id();
                     if (!plus.handler()) {
                         tip = "bei.tip.autofill";
                     } else if (tipLines == null) {
@@ -582,8 +629,15 @@ public final class RecipePopup {
                 }
             }
             for (Dimmed dimmed : DIMMED) {
-                if (Ui.in(mx, my, dimmed.x(), dimmed.y(), 12, 12) && tipLines == null) {
-                    tipLines = List.of(Component.translatable("bei.tip.transfer_unavailable"), dimmed.reason());
+                if (Ui.in(mx, my, dimmed.x(), dimmed.y(), 12, 12)) {
+                    if (tipLines == null) {
+                        tipLines = List.of(Component.translatable("bei.tip.transfer_unavailable"), dimmed.reason());
+                    }
+                }
+            }
+            for (Button bm : BOOKMARK_BTNS) {
+                if (Ui.in(mx, my, bm.x(), bm.y(), 12, 12)) {
+                    tip = Bookmarks.containsRecipe(bm.recipe().id()) ? "bei.tip.unbookmark_recipe" : "bei.tip.bookmark_recipe";
                 }
             }
             for (Button project : PROJECT) {
@@ -593,7 +647,13 @@ public final class RecipePopup {
             }
             for (Hit hit : HITS) {
                 if (Ui.in(mx, my, hit.x(), hit.y(), 16, 16)) {
-                    List<Component> extra = slotLines(mx, my, hit.stack());
+                    List<Component> extra = new ArrayList<>(slotLines(mx, my, hit.stack()));
+                    if (hit.options().size() > 1) {
+                        String commonTag = commonTag(hit.options());
+                        if (commonTag != null) {
+                            extra.add(Component.translatable("bei.tip.accepts_tag", "#" + commonTag));
+                        }
+                    }
                     if (extra.isEmpty()) {
                         Ui.tip(g, font, hit.stack(), mx, my);
                     } else {
@@ -622,12 +682,18 @@ public final class RecipePopup {
         if (BeiConfig.cardBackground()) {
             Ui.round(g, x, y, w, h, Ui.card());
         }
-        g.text(font, labelOf(recipe), x + 5, y + 4, Ui.dim(), false);
+        String hdr = labelOf(recipe);
+        boolean overHdr = Ui.in(frameMouseX, frameMouseY, x + 5, y + 4, font.width(hdr), 9);
+        g.text(font, hdr, x + 5, y + 4, overHdr ? Ui.accent() : Ui.dim(), false);
+        String catType = recipe.category() != null ? recipe.category().id().toString()
+                : recipe.recipeType() != null ? recipe.recipeType() : recipe.type();
+        HEADERS.add(new HeaderHit(x + 5, y + 4, font.width(hdr), 9, catType));
         if (recipe.category() != null) {
             drawCustom(g, font, recipe, x, y, w, second);
             cardButtons(g, font, recipe, x, y, w, h);
             return;
         }
+        java.util.Set<Integer> missing = recipe.id().equals(hoveredPlusRecipeId) ? AutoFill.missingSlots(recipe) : java.util.Set.of();
         int gw = gridWidth(recipe);
         int rows = gridRows(recipe);
         int gy = y + 15;
@@ -640,7 +706,12 @@ public final class RecipePopup {
             List<ItemStack> options = recipe.inputs().get(slot);
             int cell = recipe.isCrafting() && recipe.width() > 0 ? (slot / recipe.width()) * 3 + slot % recipe.width() : slot;
             if (!options.isEmpty() && cell < gw * rows) {
-                item(g, font, options.get((int) (second % options.size())), startX + (cell % gw) * SLOT, gy + (cell / gw) * SLOT);
+                int sx = startX + (cell % gw) * SLOT;
+                int sy = gy + (cell / gw) * SLOT;
+                if (missing.contains(slot)) {
+                    g.fill(sx, sy, sx + 16, sy + 16, 0x70FF3030);
+                }
+                item(g, font, options.get((int) (second % options.size())), sx, sy, options);
             }
         }
         int outY = gy + (rows - 1) * SLOT / 2;
@@ -653,7 +724,7 @@ public final class RecipePopup {
                 break;
             }
             slotBox(g, outX, outY);
-            item(g, font, output, outX, outY);
+            item(g, font, output, outX, outY, List.of());
             outX += SLOT;
         }
         cardButtons(g, font, recipe, x, y, w, h);
@@ -664,6 +735,7 @@ public final class RecipePopup {
         var category = recipe.category();
         int ox = x + (w - category.width()) / 2;
         int oy = y + 15;
+        java.util.Set<Integer> missing = recipe.id().equals(hoveredPlusRecipeId) ? AutoFill.missingSlots(recipe) : java.util.Set.of();
         var painter = category.painter();
         if (painter != null) {
             g.pose().pushMatrix();
@@ -684,13 +756,16 @@ public final class RecipePopup {
             slotBox(g, sx, sy);
             if (slot.output()) {
                 if (outputIndex < recipe.outputs().size()) {
-                    item(g, font, recipe.outputs().get(outputIndex), sx, sy);
+                    item(g, font, recipe.outputs().get(outputIndex), sx, sy, List.of());
                 }
                 outputIndex++;
             } else {
                 if (inputIndex < recipe.inputs().size() && !recipe.inputs().get(inputIndex).isEmpty()) {
                     List<ItemStack> options = recipe.inputs().get(inputIndex);
-                    item(g, font, options.get((int) (second % options.size())), sx, sy);
+                    if (missing.contains(inputIndex)) {
+                        g.fill(sx, sy, sx + 16, sy + 16, 0x70FF3030);
+                    }
+                    item(g, font, options.get((int) (second % options.size())), sx, sy, options);
                 }
                 inputIndex++;
             }
@@ -733,6 +808,13 @@ public final class RecipePopup {
         TransferHost.View view = menu == null
                 ? new TransferHost.View(builtIn ? TransferDispatch.Mode.BUILT_IN : TransferDispatch.Mode.HIDDEN, null)
                 : TransferHost.view(menu, recipe, builtIn, Minecraft.getInstance().hasShiftDown(), Minecraft.getInstance().hasControlDown());
+        boolean hasPlus = view.mode() != TransferDispatch.Mode.HIDDEN;
+        int bmX = hasPlus ? bx - 14 : bx;
+        boolean bookmarked = Bookmarks.containsRecipe(recipe.id());
+        boolean overBm = Ui.in(frameMouseX, frameMouseY, bmX, plusY, 12, 12);
+        Ui.round(g, bmX, plusY, 12, 12, bookmarked ? Ui.accent() : Ui.cardHover());
+        Ui.bookmarkGlyph(g, bmX + 3, plusY + 2, bookmarked, bookmarked ? Ui.onAccent() : overBm ? Ui.accent() : Ui.text());
+        BOOKMARK_BTNS.add(new Button(bmX, plusY, recipe));
         switch (view.mode()) {
             case HANDLER, BUILT_IN -> {
                 PLUS.add(new Button(bx, plusY, recipe, view.mode() == TransferDispatch.Mode.HANDLER));
@@ -756,10 +838,30 @@ public final class RecipePopup {
         g.outline(x - 1, y - 1, 18, 18, Ui.border());
     }
 
-    private static void item(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y) {
+    private static void item(GuiGraphicsExtractor g, Font font, ItemStack stack, int x, int y, List<ItemStack> options) {
         Ui.stack(g, stack, x, y);
         g.itemDecorations(font, stack, x, y);
-        HITS.add(new Hit(x, y, stack));
+        HITS.add(new Hit(x, y, stack, options));
+    }
+
+    private static @Nullable String commonTag(List<ItemStack> options) {
+        if (options.size() < 2) {
+            return null;
+        }
+        java.util.Set<String> common = null;
+        for (ItemStack opt : options) {
+            java.util.Set<String> tags = new java.util.HashSet<>();
+            opt.tags().forEach(t -> tags.add(t.location().toString()));
+            if (common == null) {
+                common = tags;
+            } else {
+                common.retainAll(tags);
+            }
+            if (common.isEmpty()) {
+                return null;
+            }
+        }
+        return common == null || common.isEmpty() ? null : common.iterator().next();
     }
 
     // ---- input ----------------------------------------------------------------------------------
@@ -884,6 +986,18 @@ public final class RecipePopup {
         }
         for (StationButton button : STATIONS) {
             if (Ui.in(mx, my, button.x(), button.y(), STATION, STATION)) {
+                if (MouseButtons.isRight(event.button())) {
+                    String k = button.station().key();
+                    String typeUid = k.startsWith("cat:") ? k.substring(4) : k.startsWith("type:") ? k.substring(5) : null;
+                    if (typeUid == null && !button.station().recipes().isEmpty()) {
+                        BeiRecipe first = button.station().recipes().get(0);
+                        typeUid = first.recipeType() != null ? first.recipeType() : first.type();
+                    }
+                    if (typeUid != null) {
+                        openType(typeUid);
+                        return true;
+                    }
+                }
                 selectedKey = button.station().key();
                 scroll = 0;
                 page = 0;
@@ -919,9 +1033,21 @@ public final class RecipePopup {
                     return true;
                 }
             }
+            for (Button bm : BOOKMARK_BTNS) {
+                if (Ui.in(mx, my, bm.x(), bm.y(), 12, 12)) {
+                    Bookmarks.toggleRecipe(bm.recipe());
+                    return true;
+                }
+            }
             for (Button project : PROJECT) {
                 if (Ui.in(mx, my, project.x(), project.y(), 12, 12)) {
                     toggleRecipeProject(project.recipe());
+                    return true;
+                }
+            }
+            for (HeaderHit hdr : HEADERS) {
+                if (Ui.in(mx, my, hdr.x(), hdr.y(), hdr.w(), hdr.h())) {
+                    openType(hdr.typeKey());
                     return true;
                 }
             }

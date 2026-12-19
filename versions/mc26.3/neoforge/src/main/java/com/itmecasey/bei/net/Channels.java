@@ -25,6 +25,7 @@ public final class Channels {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(VERSION).optional();
         RecipeChannel.register(registrar);
+        BrewingChannel.register(registrar);
         ThemeChannel.register(registrar);
         GiveChannel.register(registrar);
         GroupChannel.register(registrar);

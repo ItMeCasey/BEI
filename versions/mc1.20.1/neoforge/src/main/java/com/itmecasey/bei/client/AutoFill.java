@@ -52,6 +52,32 @@ final class AutoFill {
     }
 
     /** Whether the open screen is a station this recipe is made in and the player holds every ingredient. */
+    static java.util.Set<Integer> missingSlots(BeiRecipe recipe) {
+        AbstractContainerMenu menu = menu();
+        Player player = Minecraft.getInstance().player;
+        if (menu == null || player == null) return java.util.Set.of();
+        Layout layout = layout(recipe, menu);
+        if (layout == null) return java.util.Set.of();
+        Map<Item, Integer> available = new HashMap<>();
+        for (Slot slot : menu.slots) {
+            if (slot.container == player.getInventory() && slot.hasItem()) {
+                available.merge(slot.getItem().getItem(), slot.getItem().getCount(), Integer::sum);
+            }
+        }
+        java.util.Set<Integer> missing = new java.util.HashSet<>();
+        for (int i = 0; i < recipe.inputs().size(); i++) {
+            List<ItemStack> opts = recipe.inputs().get(i);
+            if (opts.isEmpty()) continue;
+            boolean found = false;
+            for (ItemStack opt : opts) {
+                int have = available.getOrDefault(opt.getItem(), 0);
+                if (have > 0) { available.put(opt.getItem(), have - 1); found = true; break; }
+            }
+            if (!found) missing.add(i);
+        }
+        return missing;
+    }
+
     static boolean canFill(BeiRecipe recipe) {
         AbstractContainerMenu menu = menu();
         Player player = Minecraft.getInstance().player;

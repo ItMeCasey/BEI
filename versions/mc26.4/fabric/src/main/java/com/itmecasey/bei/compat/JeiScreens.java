@@ -2,6 +2,7 @@ package com.itmecasey.bei.compat;
 
 import com.itmecasey.bei.Bei;
 import com.itmecasey.bei.client.ViewerFacade;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -20,7 +21,45 @@ import org.jetbrains.annotations.Nullable;
  * is under the mouse, bookmarks an item, opens the recipes of an item or checks whether an item is hidden gets BEI's answer.
  */
 final class JeiScreens {
+    record ScreenHandler(Class<?> screenClass, Object handler) {}
+    static final List<ScreenHandler> SCREEN_HANDLERS = new ArrayList<>();
+
     private JeiScreens() {
+    }
+
+    static synchronized void clearHandlers() {
+        SCREEN_HANDLERS.clear();
+    }
+
+    static synchronized void addScreenHandler(Class<?> screenClass, Object handler) {
+        if (screenClass != null && handler != null) {
+            SCREEN_HANDLERS.add(new ScreenHandler(screenClass, handler));
+        }
+    }
+
+    static Optional<Object> guiProperties(Object screen) {
+        if (screen == null) {
+            return Optional.empty();
+        }
+        List<ScreenHandler> snapshot;
+        synchronized (JeiScreens.class) {
+            snapshot = new ArrayList<>(SCREEN_HANDLERS);
+        }
+        for (ScreenHandler entry : snapshot) {
+            if (entry.screenClass().isInstance(screen)) {
+                try {
+                    Method m = JeiTransfers.find(entry.handler().getClass(), "apply", 1);
+                    if (m != null) {
+                        Object props = m.invoke(entry.handler(), screen);
+                        if (props != null) {
+                            return Optional.of(props);
+                        }
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private static String id(ItemStack stack) {
@@ -233,7 +272,7 @@ final class JeiScreens {
                 yield handlers.isEmpty() ? Optional.empty() : Optional.of(handlers.get(0));
             }
             case "getClickableIngredientUnderMouse", "getGuiClickableArea" -> Stream.empty();
-            case "getGuiProperties" -> Optional.empty();
+            case "getGuiProperties" -> guiProperties(args[0]);
             default -> JeiBridge.DEFER;
         });
     }

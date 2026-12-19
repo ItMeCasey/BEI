@@ -1,6 +1,7 @@
 package com.itmecasey.bei.client;
 
 import com.itmecasey.bei.api.FluidStacks;
+import com.itmecasey.bei.index.BeiRecipe;
 import com.itmecasey.bei.index.FluidIndex;
 import com.itmecasey.bei.index.ItemEntry;
 import com.itmecasey.bei.index.ItemIndex;
@@ -13,13 +14,21 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.material.Fluid;
+import org.jetbrains.annotations.Nullable;
 
-/** Items the player bookmarked (key A on an item), shown as a strip under the item grid and saved per profile. */
+/** Items, variants, fluids, and recipes the player bookmarked, shown in the left panel and saved per profile. */
 public final class Bookmarks {
     private static final IdList LIST = new IdList("bookmarks");
+    private static final String RECIPE_PREFIX = "recipe:";
 
-    /** Stored variant keys already read back into stacks (a key that cannot be read is kept as absent). */
+    public record BookmarkItem(String key, ItemStack stack, @Nullable BeiRecipe recipe, @Nullable ItemEntry entry) {
+        public boolean isRecipe() {
+            return recipe != null;
+        }
+    }
+
     private static final Map<String, ItemStack> DECODED = new HashMap<>();
     private static List<ItemEntry> shownFrom;
     private static List<String> shownKeys = List.of();
@@ -37,12 +46,30 @@ public final class Bookmarks {
         return LIST.contains(id);
     }
 
-    /** Adds or removes a bookmark; returns whether the item is bookmarked now. */
+    public static boolean containsRecipe(String recipeId) {
+        return recipeId != null && LIST.contains(RECIPE_PREFIX + recipeId);
+    }
+
     public static boolean toggle(String id) {
         return LIST.toggle(id);
     }
 
-    /** Whether stacks can be written and read now (they need the world's registries). */
+    public static boolean toggleRecipe(BeiRecipe recipe) {
+        if (recipe == null || recipe.id() == null) {
+            return false;
+        }
+        return LIST.toggle(RECIPE_PREFIX + recipe.id());
+    }
+
+    public static void move(int from, int to) {
+        LIST.move(from, to);
+        shownKeys = List.of();
+    }
+
+    public static String recipeKey(String recipeId) {
+        return RECIPE_PREFIX + recipeId;
+    }
+
     private static boolean ready() {
         return net.minecraft.client.Minecraft.getInstance().level != null;
     }
@@ -55,7 +82,6 @@ public final class Bookmarks {
         return StackData.decode(data, net.minecraft.client.Minecraft.getInstance().level.registryAccess());
     }
 
-    /** The stack a stored variant key holds, or null when it cannot be read; read once per key. */
     private static synchronized ItemStack stackOf(String key) {
         int hash = key.indexOf('#');
         if (hash < 0) {
@@ -74,12 +100,6 @@ public final class Bookmarks {
         return stack;
     }
 
-    /**
-     * What a bookmark stores for a stack: the item id, and for a variant (a part with its material, a potion, an enchanted
-     * book) the id and the stack's data, so two variants of one item are two bookmarks. A plain stack keeps the old plain id.
-     * A variant that equals one already bookmarked gets that stored key back, so the same stack always toggles the same bookmark
-     * however its data was put together.
-     */
     public static synchronized String keyOf(ItemStack stack) {
         Fluid fluid = FluidStacks.fluidOf(stack);
         if (fluid != null) {
@@ -104,7 +124,71 @@ public final class Bookmarks {
         return data == null ? id : prefix + Base64.getEncoder().withoutPadding().encodeToString(data);
     }
 
-    /** The bookmarked items and variants that exist in the item list, in the order they were added. */
+    /** Returns every currently resolvable bookmark (items, variants, fluids, and recipes) in saved order. */
+    public static synchronized List<BookmarkItem> items() {
+        List<ItemEntry> source = ItemIndex.entries();
+        List<String> keys = LIST.all();
+        boolean ready = ready();
+        List<BookmarkItem> out = new ArrayList<>();
+        for (String key : keys) {
+            if (key.startsWith(RECIPE_PREFIX)) {
+                String recipeId = key.substring(RECIPE_PREFIX.length());
+                BeiRecipe recipe = RecipeIndex.byId(recipeId);
+                if (recipe != null) {
+                    ItemStack icon = !recipe.outputs().isEmpty() ? recipe.outputs().get(0)
+                            : !recipe.inputs().isEmpty() && !recipe.inputs().get(0).isEmpty() ? recipe.inputs().get(0).get(0)
+                            : !recipe.stations().isEmpty() ? recipe.stations().get(0)
+                            : Items.BOOK.getDefaultInstance();
+                    out.add(new BookmarkItem(key, icon, recipe, null));
+                }
+                continue;
+            }
+            ItemEntry found = resolveEntry(key, source, ready);
+            if (found != null) {
+                out.add(new BookmarkItem(key, found.stack, null, found));
+            }
+        }
+        return out;
+    }
+
+    private static @Nullable ItemEntry resolveEntry(String key, List<ItemEntry> source, boolean ready) {
+        if (key.startsWith("fluid:")) {
+            String fluidId = key.substring(6);
+            for (ItemEntry entry : source) {
+                if (entry.fluid && entry.id.equals(fluidId)) {
+                    return entry;
+                }
+            }
+            for (ItemEntry entry : FluidIndex.entries()) {
+                if (entry.id.equals(fluidId)) {
+                    return entry;
+                }
+            }
+            return null;
+        }
+        int hash = key.indexOf('#');
+        ItemStack wanted = hash < 0 ? null : (ready ? stackOf(key) : null);
+        String id = hash < 0 ? key : key.substring(0, hash);
+        ItemEntry plain = null;
+        ItemEntry any = null;
+        for (ItemEntry entry : source) {
+            if (entry.fluid || !entry.id.equals(id)) {
+                continue;
+            }
+            if (wanted != null && ItemStack.isSameItemSameComponents(entry.stack, wanted)) {
+                return entry;
+            }
+            if (any == null) {
+                any = entry;
+            }
+            if (plain == null && !RecipeIndex.isVariant(entry.stack)) {
+                plain = entry;
+            }
+        }
+        return plain != null ? plain : any;
+    }
+
+    /** The bookmarked items and variants that exist in the item list (compatibility helper). */
     public static synchronized List<ItemEntry> entries() {
         List<ItemEntry> source = ItemIndex.entries();
         List<String> keys = LIST.all();
@@ -112,53 +196,10 @@ public final class Bookmarks {
         if (source != shownFrom || ready != shownReady || !keys.equals(shownKeys)) {
             List<ItemEntry> out = new ArrayList<>();
             for (String key : keys) {
-                if (key.startsWith("fluid:")) {
-                    String fluidId = key.substring(6);
-                    ItemEntry foundFluid = null;
-                    for (ItemEntry entry : source) {
-                        if (entry.fluid && entry.id.equals(fluidId)) {
-                            foundFluid = entry;
-                            break;
-                        }
-                    }
-                    if (foundFluid == null) {
-                        for (ItemEntry entry : FluidIndex.entries()) {
-                            if (entry.id.equals(fluidId)) {
-                                foundFluid = entry;
-                                break;
-                            }
-                        }
-                    }
-                    if (foundFluid != null) {
-                        out.add(foundFluid);
-                    }
+                if (key.startsWith(RECIPE_PREFIX)) {
                     continue;
                 }
-                int hash = key.indexOf('#');
-                ItemStack wanted = hash < 0 ? null : (ready ? stackOf(key) : null);
-                String id = hash < 0 ? key : key.substring(0, hash);
-                ItemEntry found = null;
-                ItemEntry plain = null;
-                ItemEntry any = null;
-                for (ItemEntry entry : source) {
-                    if (entry.fluid || !entry.id.equals(id)) {
-                        continue;
-                    }
-                    if (wanted != null && ItemStack.isSameItemSameComponents(entry.stack, wanted)) {
-                        found = entry;
-                        break;
-                    }
-                    if (any == null) {
-                        any = entry;
-                    }
-                    if (plain == null && !RecipeIndex.isVariant(entry.stack)) {
-                        plain = entry;
-                    }
-                }
-                // A variant whose data no longer matches any entry (a mod changed it) shows as the plain item (or the item's first entry) instead of vanishing.
-                if (found == null) {
-                    found = plain != null ? plain : any;
-                }
+                ItemEntry found = resolveEntry(key, source, ready);
                 if (found != null) {
                     out.add(found);
                 }

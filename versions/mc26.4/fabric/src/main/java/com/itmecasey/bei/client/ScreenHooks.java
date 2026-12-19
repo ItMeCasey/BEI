@@ -32,12 +32,14 @@ public final class ScreenHooks {
                 boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
                 int mx = covered ? -1000 : mouseX;
                 int my = covered ? -1000 : mouseY;
+                BrowserPanel.renderInventoryHighlight(graphics, container);
                 BrowserPanel.render(container, graphics, mx, my);
                 RecipePopup.render(graphics, container.width, container.height, mouseX, mouseY);
                 SettingsPopup.render(graphics, container.width, container.height, mouseX, mouseY);
                 Cheats.renderHeld(graphics, mouseX, mouseY);
             });
             ScreenMouseEvents.allowMouseClick(screen).register((s, event) -> !handleClick(container, event));
+            ScreenMouseEvents.allowMouseRelease(screen).register((s, event) -> !BrowserPanel.mouseReleased(event));
             ScreenMouseEvents.allowMouseScroll(screen).register((s, mouseX, mouseY, horizontal, vertical) -> !handleScroll(container, mouseX, mouseY, vertical));
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> !handleKey(container, event));
             ScreenKeyboardEvents.allowCharType(screen).register((s, event) -> !onChar(container, event));

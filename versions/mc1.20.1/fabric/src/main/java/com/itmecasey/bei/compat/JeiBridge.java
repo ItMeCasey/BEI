@@ -703,7 +703,8 @@ public final class JeiBridge {
                         GLOBAL_HANDLERS.add(args[0]);
                     }
                     return null;
-                case "addRecipeClickArea":
+                case "addGuiScreenHandler": if (args.length >= 2 && args[0] instanceof Class<?> sc) JeiScreens.addScreenHandler(sc, args[1]); return null;
+            case "addRecipeClickArea":
                     if (args.length >= 6 && args[0] instanceof Class<?> screen) {
                         List<String> uids = new ArrayList<>();
                         for (Object type : values(args[args.length - 1])) {
@@ -1831,6 +1832,65 @@ public final class JeiBridge {
             case "getFocuses" -> java.util.stream.Stream.empty();
             default -> fallback(method.getReturnType());
         });
+    }
+
+    public static synchronized void onRuntimeUnavailable() {
+        for (IModPlugin plugin : plugins) {
+            run(plugin, "runtime unavailable", plugin::onRuntimeUnavailable);
+        }
+        JeiScreens.clearHandlers();
+        com.itmecasey.bei.index.VanillaRecipes.clearPlugins();
+    }
+
+    private static final List<com.itmecasey.bei.index.VanillaRecipes.AnvilData> PLUGIN_ANVIL = new ArrayList<>();
+    private static final List<com.itmecasey.bei.index.VanillaRecipes.BrewingData> PLUGIN_BREWING = new ArrayList<>();
+
+    static record FactoryAnvil(String id, List<ItemStack> left, List<ItemStack> right, List<ItemStack> outputs, int xpCost) {}
+    static record FactoryBrewing(String id, List<ItemStack> inputs, List<ItemStack> reagents, ItemStack output) {}
+
+    static Object vanillaRecipeFactory(Class<?> iface) {
+        return proxy(iface, (self, method, args) -> {
+            String name = method.getName();
+            if (name.equals("createAnvilRecipe") && args.length >= 3) {
+                List<ItemStack> left = stacksOfObj(args[0]);
+                List<ItemStack> right = stacksOfObj(args[1]);
+                List<ItemStack> out = stacksOfObj(args[2]);
+                String id = args.length >= 4 && args[3] != null ? args[3].toString() : "plugin_anvil_" + (PLUGIN_ANVIL.size() + 1);
+                return new FactoryAnvil(id, left, right, out, 1);
+            }
+            if (name.equals("createBrewingRecipe") && args.length >= 3) {
+                List<ItemStack> reagents = stacksOfObj(args[0]);
+                List<ItemStack> inputs = stacksOfObj(args[1]);
+                ItemStack out = item(args[2]);
+                String id = args.length >= 4 && args[3] != null ? args[3].toString() : "plugin_brewing_" + (PLUGIN_BREWING.size() + 1);
+                return new FactoryBrewing(id, inputs, reagents, out);
+            }
+            return fallback(method.getReturnType());
+        });
+    }
+
+    private static List<ItemStack> stacksOfObj(Object raw) {
+        List<ItemStack> out = new ArrayList<>();
+        for (Object v : values(raw)) {
+            ItemStack st = item(v);
+            if (!st.isEmpty()) out.add(st);
+        }
+        return out;
+    }
+
+    private static void recordVanillaFactoryRecipes(Object type, List<?> list) {
+        boolean changedAnvil = false, changedBrew = false;
+        for (Object r : list) {
+            if (r instanceof FactoryAnvil fa) {
+                PLUGIN_ANVIL.add(new com.itmecasey.bei.index.VanillaRecipes.AnvilData(fa.id(), fa.left(), fa.right(), fa.outputs(), fa.xpCost()));
+                changedAnvil = true;
+            } else if (r instanceof FactoryBrewing fb) {
+                PLUGIN_BREWING.add(new com.itmecasey.bei.index.VanillaRecipes.BrewingData(fb.id(), fb.inputs(), fb.reagents(), fb.output()));
+                changedBrew = true;
+            }
+        }
+        if (changedAnvil) com.itmecasey.bei.index.VanillaRecipes.setPluginAnvil(PLUGIN_ANVIL);
+        if (changedBrew) com.itmecasey.bei.index.VanillaRecipes.setPluginBrewing(PLUGIN_BREWING);
     }
 
     private static List<String> scan() {

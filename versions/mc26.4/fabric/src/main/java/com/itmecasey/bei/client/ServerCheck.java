@@ -21,12 +21,22 @@ final class ServerCheck {
         return game.getConnection() != null && RecipeChannel.isRemotePresent(game.getConnection().getConnection());
     }
 
-    /** True if the server has BEI's give channel (cheat mode). */
-    static boolean canGive() {
+    /** True if the server has BEI's give channel. */
+    static boolean hasGiveChannel() {
         Minecraft game = Minecraft.getInstance();
         if (game.getSingleplayerServer() != null) {
             return true;
         }
         return game.getConnection() != null && GiveChannel.isRemotePresent(game.getConnection().getConnection());
+    }
+
+    /** True if cheat mode can run (BEI give channel, creative mode, or operator `/give` permission). */
+    static boolean canGive() {
+        if (hasGiveChannel()) {
+            return true;
+        }
+        Minecraft game = Minecraft.getInstance();
+        return game.player != null && (game.player.isCreative()
+                || game.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER));
     }
 }

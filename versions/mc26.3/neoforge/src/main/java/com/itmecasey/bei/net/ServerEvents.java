@@ -19,6 +19,7 @@ public final class ServerEvents {
     public static void onDatapackSync(OnDatapackSyncEvent event) {
         event.getRelevantPlayers().forEach(player -> {
             RecipeChannel.sendAll(player);
+            BrewingChannel.sendAll(player);
             ThemeChannel.sendAll(player);
             GroupChannel.sendAll(player);
         });

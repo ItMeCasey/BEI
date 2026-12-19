@@ -40,10 +40,58 @@ final class JeiRegistry {
     static final List<Object> BUTTON_FACTORIES = new ArrayList<>();
     static final List<Object> SEARCH_STORAGES = new ArrayList<>();
 
+    static final Map<Object, Object> SUBTYPES = new LinkedHashMap<>();
+
+    /** Stores ISubtypeInterpreter registrations from ISubtypeRegistration. */
+    static Object subtypeRegistration(Class<?> type, IJeiHelpers helpers) {
+        return JeiBridge.proxy(type, (self, method, args) -> {
+            String name = method.getName();
+            if (name.equals("getJeiHelpers")) {
+                return helpers;
+            }
+            if (name.equals("registerSubtypeInterpreter") && args.length >= 2) {
+                Object key = args.length == 2 ? args[0] : args[1];
+                Object interp = args.length == 2 ? args[1] : args[2];
+                if (key != null && interp != null) {
+                    SUBTYPES.put(key, interp);
+                }
+                return null;
+            }
+            return JeiBridge.fallback(method.getReturnType());
+        });
+    }
+
+    /** Implements ISubtypeManager backed by {@link #SUBTYPES}. */
+    static Object subtypeManager(Class<?> type) {
+        return JeiBridge.proxy(type, (self, method, args) -> {
+            String name = method.getName();
+            if ((name.equals("getSubtypeInfo") || name.equals("getSubtypeData")) && args.length >= 2) {
+                Object ingredient = args.length == 2 ? args[0] : args[1];
+                Object key = ingredient instanceof ItemStack st ? st.getItem() : ingredient;
+                Object interp = SUBTYPES.get(key);
+                if (interp == null && args.length >= 3) {
+                    interp = SUBTYPES.get(args[0]);
+                }
+                if (interp != null) {
+                    try {
+                        Method m = JeiTransfers.find(interp.getClass(), name.equals("getSubtypeInfo") ? "getStringName" : "getSubtypeData", 2);
+                        if (m != null) {
+                            return m.invoke(interp, ingredient, args[args.length - 1]);
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    }
+                }
+                return name.equals("getSubtypeInfo") ? "" : null;
+            }
+            return JeiBridge.fallback(method.getReturnType());
+        });
+    }
+
     private JeiRegistry() {
     }
 
     static synchronized void clear() {
+        SUBTYPES.clear();
         TYPES.clear();
         LISTENERS.clear();
         MANAGER_PLUGINS.clear();

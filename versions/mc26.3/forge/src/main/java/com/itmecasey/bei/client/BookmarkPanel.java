@@ -1,8 +1,10 @@
 package com.itmecasey.bei.client;
 
 import com.itmecasey.bei.BeiConfig;
+import com.itmecasey.bei.client.Bookmarks.BookmarkItem;
 import com.itmecasey.bei.compat.JeiHooks;
-import com.itmecasey.bei.index.ItemEntry;
+import com.itmecasey.bei.index.BeiRecipe;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -15,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Left-side bookmarks panel, sharing the ingredient list's opacity and Scroll/Pages navigation setting.
- * Hidden automatically when there are no bookmarks or when no column fits to the left of the container screen.
+ * Supports item, variant, fluid, and recipe bookmarks as well as drag-to-reorder.
  */
 public final class BookmarkPanel {
     private static final int CELL = 18;
@@ -39,6 +41,12 @@ public final class BookmarkPanel {
     private static boolean showPageBar;
     private static boolean showScrollbar;
     private static boolean barDragging;
+    private static int dragFromIndex = -1;
+    private static boolean draggingBookmark;
+    private static double dragStartX;
+    private static double dragStartY;
+    private static @Nullable AbstractContainerScreen<?> dragScreen;
+    private static @Nullable MouseButtonEvent dragEvent;
     private static int frameMouseX;
     private static int frameMouseY;
 
@@ -67,7 +75,7 @@ public final class BookmarkPanel {
             shown = false;
             return;
         }
-        List<ItemEntry> marks = Bookmarks.entries();
+        List<BookmarkItem> marks = Bookmarks.items();
         if (marks.isEmpty()) {
             shown = false;
             return;
@@ -136,10 +144,15 @@ public final class BookmarkPanel {
             return;
         }
         Font font = Minecraft.getInstance().font;
-        List<ItemEntry> marks = Bookmarks.entries();
+        List<BookmarkItem> marks = Bookmarks.items();
         if (marks.isEmpty()) {
             shown = false;
             return;
+        }
+        if (dragFromIndex >= 0 && !draggingBookmark && Ui.leftDown()) {
+            if (Math.hypot(mouseX - dragStartX, mouseY - dragStartY) > 4.0) {
+                draggingBookmark = true;
+            }
         }
         double listAlpha = BeiConfig.listOpacity();
         double ctrlAlpha = Math.max(0.55, listAlpha);
@@ -180,6 +193,7 @@ public final class BookmarkPanel {
             }
         }
 
+        int hoverIdx = indexAt(mouseX, mouseY, marks.size());
         int start = firstVisibleIndex();
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
@@ -189,11 +203,15 @@ public final class BookmarkPanel {
                 }
                 int x = gridX + c * CELL;
                 int y = gridY + r * CELL;
-                ItemEntry mark = marks.get(index);
-                if (Ui.in(mouseX, mouseY, x, y, CELL, CELL)) {
-                    Ui.round(g, x, y, CELL, CELL, Ui.accentSoft());
+                BookmarkItem mark = marks.get(index);
+                boolean isTarget = draggingBookmark && index == hoverIdx;
+                if (isTarget || (!draggingBookmark && index == hoverIdx)) {
+                    Ui.round(g, x, y, CELL, CELL, isTarget ? Ui.accent() : Ui.accentSoft());
                 }
-                Ui.stack(g, mark.stack, x + 1, y + 1);
+                Ui.stack(g, mark.stack(), x + 1, y + 1);
+                if (mark.isRecipe()) {
+                    Ui.bookmarkGlyph(g, x + CELL - 6, y + 1, true, Ui.accent());
+                }
             }
         }
 
@@ -207,30 +225,54 @@ public final class BookmarkPanel {
             Ui.round(g, barX, thumbY, 4, thumb, barDragging || overBar ? Ui.accent() : Ui.dim());
         }
 
+        if (draggingBookmark && dragFromIndex >= 0 && dragFromIndex < marks.size()) {
+            g.nextStratum();
+            Ui.stack(g, marks.get(dragFromIndex).stack(), mouseX - 8, mouseY - 8);
+            return;
+        }
         if (tipKey != null) {
             Ui.tip(g, font, Component.translatable(tipKey), mouseX, mouseY);
-        } else {
-            ItemStack hover = hovered(mouseX, mouseY);
-            if (hover != null) {
-                Ui.tip(g, font, hover, mouseX, mouseY);
+        } else if (hoverIdx >= 0) {
+            BookmarkItem mark = marks.get(hoverIdx);
+            if (mark.isRecipe()) {
+                List<Component> lines = new ArrayList<>();
+                lines.add(mark.stack().getHoverName());
+                BeiRecipe rec = mark.recipe();
+                String station = rec.category() != null ? rec.category().title().getString()
+                        : (!rec.stations().isEmpty() ? rec.stations().get(0).getHoverName().getString() : rec.type());
+                lines.add(Component.literal(station));
+                Ui.tip(g, font, lines, mouseX, mouseY);
+            } else {
+                Ui.tip(g, font, mark.stack(), mouseX, mouseY);
             }
         }
     }
 
-    public static @Nullable ItemStack hovered(double mouseX, double mouseY) {
+    private static int indexAt(double mouseX, double mouseY, int size) {
         if (!shown) {
-            return null;
+            return -1;
         }
-        List<ItemEntry> marks = Bookmarks.entries();
         double dx = mouseX - gridX;
         double dy = mouseY - gridY;
         if (dx >= 0 && dy >= 0 && dx < cols * CELL && dy < rows * CELL) {
             int index = firstVisibleIndex() + (int) (dy / CELL) * cols + (int) (dx / CELL);
-            if (index >= 0 && index < marks.size()) {
-                return marks.get(index).stack;
+            if (index >= 0 && index < size) {
+                return index;
             }
         }
-        return null;
+        return -1;
+    }
+
+    public static @Nullable ItemStack hovered(double mouseX, double mouseY) {
+        List<BookmarkItem> marks = Bookmarks.items();
+        int idx = indexAt(mouseX, mouseY, marks.size());
+        return idx < 0 ? null : marks.get(idx).stack();
+    }
+
+    public static @Nullable BookmarkItem hoveredBookmark(double mouseX, double mouseY) {
+        List<BookmarkItem> marks = Bookmarks.items();
+        int idx = indexAt(mouseX, mouseY, marks.size());
+        return idx < 0 ? null : marks.get(idx);
     }
 
     static @Nullable ItemStack underMouse() {
@@ -264,11 +306,64 @@ public final class BookmarkPanel {
             barDragging = true;
             return true;
         }
-        ItemStack stack = hovered(x, y);
-        if (stack != null) {
-            BrowserPanel.handleCellClick(screen, stack, event);
+        List<BookmarkItem> marks = Bookmarks.items();
+        int idx = indexAt(x, y, marks.size());
+        if (idx >= 0) {
+            if (MouseButtons.isLeft(event.button())) {
+                dragFromIndex = idx;
+                draggingBookmark = false;
+                dragStartX = x;
+                dragStartY = y;
+                dragScreen = screen;
+                dragEvent = event;
+            } else {
+                clickBookmark(screen, marks.get(idx), event);
+            }
         }
         return true;
+    }
+
+    public static boolean mouseReleased(MouseButtonEvent event) {
+        if (dragFromIndex < 0) {
+            return false;
+        }
+        int from = dragFromIndex;
+        boolean wasDrag = draggingBookmark;
+        AbstractContainerScreen<?> screen = dragScreen;
+        MouseButtonEvent orig = dragEvent;
+        dragFromIndex = -1;
+        draggingBookmark = false;
+        dragScreen = null;
+        dragEvent = null;
+        List<BookmarkItem> marks = Bookmarks.items();
+        if (wasDrag) {
+            int target = indexAt(event.x(), event.y(), marks.size());
+            if (target >= 0 && target != from) {
+                Bookmarks.move(from, target);
+            }
+            return true;
+        }
+        if (from < marks.size() && screen != null && orig != null) {
+            clickBookmark(screen, marks.get(from), orig);
+        }
+        return true;
+    }
+
+    private static void clickBookmark(AbstractContainerScreen<?> screen, BookmarkItem mark, MouseButtonEvent event) {
+        if (mark.isRecipe()) {
+            BeiRecipe rec = mark.recipe();
+            if (MouseButtons.isLeft(event.button())) {
+                if (Minecraft.getInstance().hasShiftDown() && AutoFill.canFill(rec)) {
+                    AutoFill.fill(rec, false);
+                } else {
+                    RecipePopup.openRecipe(rec);
+                }
+            } else if (MouseButtons.isRight(event.button())) {
+                RecipePopup.open(mark.stack(), true);
+            }
+        } else {
+            BrowserPanel.handleCellClick(screen, mark.stack(), event);
+        }
     }
 
     public static boolean mouseScrolled(double mouseX, double mouseY, double deltaY) {

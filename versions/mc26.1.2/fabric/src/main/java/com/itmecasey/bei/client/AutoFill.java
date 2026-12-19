@@ -262,6 +262,43 @@ final class AutoFill {
         return false;
     }
 
+    /** Returns the indices of input slots in {@code recipe} that the player does not currently hold ingredients for. */
+    public static java.util.Set<Integer> missingSlots(BeiRecipe recipe) {
+        java.util.Set<Integer> missing = new java.util.HashSet<>();
+        Minecraft game = Minecraft.getInstance();
+        Player player = game.player;
+        if (player == null) {
+            return missing;
+        }
+        Map<Item, Integer> left = new HashMap<>(com.itmecasey.bei.project.InventoryScanner.snapshot(player));
+        AbstractContainerMenu open = menu();
+        if (open != null) {
+            for (Slot slot : open.slots) {
+                if (slot.hasItem() && slot.container != player.getInventory()) {
+                    left.merge(slot.getItem().getItem(), slot.getItem().getCount(), Integer::sum);
+                }
+            }
+        }
+        for (int i = 0; i < recipe.inputs().size(); i++) {
+            List<ItemStack> options = recipe.inputs().get(i);
+            if (options.isEmpty()) {
+                continue;
+            }
+            boolean found = false;
+            for (ItemStack option : options) {
+                if (left.getOrDefault(option.getItem(), 0) > 0) {
+                    left.merge(option.getItem(), -1, Integer::sum);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                missing.add(i);
+            }
+        }
+        return missing;
+    }
+
     /** With the input in place, picks the stonecutter's entry that makes what the recipe makes. */
     private static void selectCut(StonecutterMenu menu, BeiRecipe recipe) {
         Minecraft game = Minecraft.getInstance();

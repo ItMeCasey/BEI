@@ -25,12 +25,15 @@ import org.jetbrains.annotations.Nullable;
 public final class GiveChannel {
     private static SimpleChannel channel;
     private static SimpleChannel stackChannel;
+    private static SimpleChannel deleteChannel;
 
     /** Client to server: {@code amount} of the item, into a slot of the open menu ({@code slot} -1 means anywhere in the inventory). */
     private record Give(String item, int amount, int containerId, int slot) {
     }
 
     /** Client to server: like {@link Give}, plus the clicked stack with its data as a capped block of bytes (see {@link StackData}). */
+    private record DeleteCarried() {}
+
     private record GiveStack(String item, int amount, int containerId, int slot, byte[] data) {
     }
 
@@ -74,6 +77,23 @@ public final class GiveChannel {
                     context.setPacketHandled(true);
                 })
                 .add();
+
+        deleteChannel = ChannelBuilder.named(Bei.id("delete_carried"))
+                .networkProtocolVersion(1)
+                .optional()
+                .simpleChannel()
+                .messageBuilder(DeleteCarried.class, NetworkDirection.PLAY_TO_SERVER)
+                .encoder((msg, buf) -> {})
+                .decoder(buf -> new DeleteCarried())
+                .consumerMainThread((msg, context) -> {
+                    ServerPlayer player = context.getSender();
+                    if (player != null && allowed(player)) {
+                        player.containerMenu.setCarried(ItemStack.EMPTY);
+                        player.containerMenu.broadcastChanges();
+                    }
+                    context.setPacketHandled(true);
+                })
+                .add();
     }
 
     private static void onGiveStack(ServerPlayer player, GiveStack give) {
@@ -88,6 +108,14 @@ public final class GiveChannel {
     }
 
     /** Asks for items in the inventory (called by the client). */
+    public static boolean hasDeleteChannel(net.minecraft.network.Connection connection) {
+        return deleteChannel != null && deleteChannel.isRemotePresent(connection);
+    }
+
+    public static void deleteCarried() {
+        if (deleteChannel != null) deleteChannel.send(new DeleteCarried(), PacketDistributor.SERVER.noArg());
+    }
+
     public static void toInventory(ItemStack stack, int amount) {
         send(stack, amount, 0, -1);
     }

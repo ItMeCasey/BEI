@@ -81,6 +81,11 @@ public final class BrowserPanel {
     private static int searchW;
     private static int frameMouseX;
     private static int frameMouseY;
+    private static final List<String> SEARCH_HISTORY = new ArrayList<>();
+    private static final int MAX_HISTORY = 50;
+    private static int historyPos = -1;
+    private static long lastSearchClickMs;
+    private static boolean inventoryHighlight;
     private static boolean ghostActive;
     private static ItemStack ghostStack = ItemStack.EMPTY;
     private static List<GhostTarget> ghostTargets = List.of();
@@ -430,6 +435,9 @@ public final class BrowserPanel {
 
         // Search bar and gear along the bottom.
         Ui.round(graphics, panelX + 6, searchY, searchW, 18, box.isFocused() ? Ui.accent() : Ui.field(ctrlAlpha));
+        if (inventoryHighlight) {
+            Ui.round(graphics, panelX + 6, searchY, searchW, 18, 0xFFFFDD33);
+        }
         Ui.round(graphics, panelX + 7, searchY + 1, searchW - 2, 16, Ui.field(ctrlAlpha));
         box.extractRenderState(graphics, mouseX, mouseY, 0F);
         int gearX = panelX + panelW - 6 - 18;
@@ -629,6 +637,52 @@ public final class BrowserPanel {
         return slot != null && slot.hasItem() ? slot.getItem() : null;
     }
 
+    public static boolean inventoryHighlight() {
+        return inventoryHighlight;
+    }
+
+    public static void setInventoryHighlight(boolean on) {
+        inventoryHighlight = on;
+    }
+
+    /** Dims container slots whose item does not match the current search when double-click highlight mode is on. */
+    public static void renderInventoryHighlight(GuiGraphicsExtractor g, AbstractContainerScreen<?> screen) {
+        if (!inventoryHighlight || query.isBlank()) {
+            return;
+        }
+        java.util.function.Predicate<ItemEntry> filter = Search.parse(query);
+        int left = Ui.guiLeft(screen);
+        int top = Ui.guiTop(screen);
+        for (Slot slot : screen.getMenu().slots) {
+            if (!slot.isActive()) {
+                continue;
+            }
+            if (!Search.matchesStack(filter, slot.getItem())) {
+                int sx = left + slot.x;
+                int sy = top + slot.y;
+                g.fill(sx, sy, sx + 16, sy + 16, 0xA0000000);
+            }
+        }
+    }
+
+    private static void commitHistory() {
+        String trimmed = query.trim();
+        if (trimmed.isEmpty()) {
+            historyPos = -1;
+            return;
+        }
+        SEARCH_HISTORY.remove(trimmed);
+        SEARCH_HISTORY.add(trimmed);
+        if (SEARCH_HISTORY.size() > MAX_HISTORY) {
+            SEARCH_HISTORY.remove(0);
+        }
+        historyPos = -1;
+    }
+
+    public static boolean mouseReleased(MouseButtonEvent event) {
+        return BookmarkPanel.mouseReleased(event);
+    }
+
     private static boolean inPanel(double x, double y) {
         return shown && Ui.in(x, y, panelX, panelY, panelW, panelH);
     }
@@ -686,11 +740,24 @@ public final class BrowserPanel {
             return true;
         }
         boolean inBox = Ui.in(x, y, panelX + 6, searchY, searchW, 18);
+        if (!inBox && box.isFocused()) {
+            commitHistory();
+        }
         box.setFocused(inBox);
         if (inBox) {
             if (event.button() == 1) {
+                commitHistory();
                 box.setValue("");
             } else {
+                if (event.button() == 0) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastSearchClickMs <= 350L) {
+                        inventoryHighlight = !inventoryHighlight;
+                        lastSearchClickMs = 0L;
+                    } else {
+                        lastSearchClickMs = now;
+                    }
+                }
                 box.mouseClicked(event, false);
             }
             return true;
@@ -780,7 +847,34 @@ public final class BrowserPanel {
 
     public static boolean keyPressed(AbstractContainerScreen<?> screen, KeyEvent event) {
         if (shown && box.isFocused()) {
-            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_UP) {
+                if (!SEARCH_HISTORY.isEmpty()) {
+                    if (historyPos < 0) {
+                        historyPos = SEARCH_HISTORY.size() - 1;
+                    } else if (historyPos > 0) {
+                        historyPos--;
+                    }
+                    box.setValue(SEARCH_HISTORY.get(historyPos));
+                    box.moveCursorToEnd(false);
+                }
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_DOWN) {
+                if (historyPos >= 0) {
+                    if (historyPos < SEARCH_HISTORY.size() - 1) {
+                        historyPos++;
+                        box.setValue(SEARCH_HISTORY.get(historyPos));
+                    } else {
+                        historyPos = -1;
+                        box.setValue("");
+                    }
+                    box.moveCursorToEnd(false);
+                }
+                return true;
+            }
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_ENTER
+                    || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+                commitHistory();
                 box.setFocused(false);
                 return true;
             }
@@ -789,14 +883,6 @@ public final class BrowserPanel {
         }
         if (ClientInit.matches(ClientInit.TOGGLE_BROWSER, event)) {
             BeiConfig.setShowBrowser(!BeiConfig.showBrowser());
-            return true;
-        }
-        if (ClientInit.matches(ClientInit.TOGGLE_CHEAT, event)) {
-            Cheats.toggle();
-            return true;
-        }
-        if (ClientInit.matches(ClientInit.TOGGLE_EDIT, event)) {
-            EditMode.toggle();
             return true;
         }
         if (ClientInit.matches(ClientInit.TOGGLE_CHEAT, event)) {

@@ -113,5 +113,13 @@
   "key.bei.next_page": "Next page",
   "key.category.bei.main": "Barely Enough Items",
   "key.bei.toggle_cheat": "Toggle cheat mode",
-  "key.bei.toggle_edit": "Toggle edit mode"
+  "key.bei.toggle_edit": "Toggle edit mode",
+  "bei.category.fuel_recipes": "Fuel",
+  "bei.category.brewing": "Brewing",
+  "bei.category.anvil": "Anvil",
+  "bei.category.composting": "Composter",
+  "bei.category.grindstone": "Grindstone",
+  "bei.tip.bookmark_recipe": "Bookmark recipe",
+  "bei.tip.unbookmark_recipe": "Remove recipe bookmark",
+  "bei.tip.accepts_tag": "Accepts any: %s"
 }

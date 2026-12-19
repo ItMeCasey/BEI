@@ -82,6 +82,10 @@ public final class ClientInit implements ClientModInitializer {
             com.itmecasey.bei.index.RecipeIndex.buildLocal();
             Project.load();
         }));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            com.itmecasey.bei.compat.JeiHooks.onDisconnect();
+            com.itmecasey.bei.index.VanillaRecipes.setServerBrewing(java.util.List.of());
+        }));
         ClientTickEvents.END_CLIENT_TICK.register(ClientInit::onClientTick);
     }
 

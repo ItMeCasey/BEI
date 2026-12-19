@@ -43,6 +43,18 @@ public final class IdList {
         return added;
     }
 
+    /** Moves the element at {@code from} to {@code to} and persists the new order. */
+    public synchronized void move(int from, int to) {
+        List<String> list = new ArrayList<>(ids());
+        if (from < 0 || from >= list.size() || to < 0 || to >= list.size() || from == to) {
+            return;
+        }
+        String moved = list.remove(from);
+        list.add(to, moved);
+        ids = new LinkedHashSet<>(list);
+        ClientData.setList(key, list);
+    }
+
     /** Forgets what was read, so the next call reads the file again (unit tests). */
     synchronized void reload() {
         ids = null;

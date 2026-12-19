@@ -125,6 +125,12 @@ public final class ClientInit {
     }
 
     @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        com.itmecasey.bei.compat.JeiHooks.onDisconnect();
+        com.itmecasey.bei.index.VanillaRecipes.setServerBrewing(java.util.List.of());
+    }
+
+    @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         ClientData.migrateOnce();
         if (event.phase != TickEvent.Phase.END) {

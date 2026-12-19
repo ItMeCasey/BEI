@@ -43,6 +43,7 @@ public final class ScreenHooks {
             boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
             int mx = covered ? -1000 : event.getMouseX();
             int my = covered ? -1000 : event.getMouseY();
+            BrowserPanel.renderInventoryHighlight(event.getGuiGraphics(), screen);
             BrowserPanel.render(screen, event.getGuiGraphics(), mx, my);
             RecipePopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
             SettingsPopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
@@ -84,6 +85,13 @@ public final class ScreenHooks {
             return true;
         }
         return BrowserPanel.mouseClicked(screen, event.getMouseButtonEvent());
+    }
+
+    @SubscribeEvent
+    public static void onRelease(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?> && BrowserPanel.mouseReleased(event.getMouseButtonEvent())) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

@@ -65,8 +65,17 @@ final class Cheats {
                 ? clicked.getItem().getDefaultInstance() : clicked.copy();
         template.setCount(1);
         int max = template.getMaxStackSize();
+        int amount = fullStack ? max : 1;
+        if (!ServerCheck.hasGiveChannel()) {
+            Minecraft game = Minecraft.getInstance();
+            if (game.player != null && game.player.connection != null) {
+                String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(template.getItem()).toString();
+                game.player.connection.sendCommand("give @s " + id + " " + amount);
+            }
+            return;
+        }
         if (BeiConfig.cheatTarget() == BeiConfig.CheatTarget.INVENTORY) {
-            GiveChannel.toInventory(template, fullStack ? max : 1);
+            GiveChannel.toInventory(template, amount);
             return;
         }
         if (held != null && ItemStack.isSameItemSameComponents(held, template)) {
@@ -78,6 +87,18 @@ final class Cheats {
     }
 
     /** A click on a slot while holding: asks the server to put the held items in it. */
+    static void deleteCarried(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
+        Minecraft game = Minecraft.getInstance();
+        if (game.getSingleplayerServer() != null
+                || (game.getConnection() != null && GiveChannel.hasDeleteChannel(game.getConnection().getConnection()))) {
+            screen.getMenu().setCarried(ItemStack.EMPTY);
+            GiveChannel.deleteCarried();
+        } else if (game.player != null && game.player.isCreative() && game.gameMode != null) {
+            screen.getMenu().setCarried(ItemStack.EMPTY);
+            game.gameMode.handleCreativeModeItemAdd(ItemStack.EMPTY, -1);
+        }
+    }
+
     static void place(int containerId, Slot slot, boolean justOne) {
         if (held == null) {
             return;

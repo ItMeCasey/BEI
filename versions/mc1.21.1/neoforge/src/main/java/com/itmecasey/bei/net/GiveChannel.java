@@ -46,6 +46,12 @@ public final class GiveChannel {
     }
 
     /** Client to server: like {@link Give}, plus the clicked stack with its data as a capped block of bytes (see {@link StackData}). */
+    private record DeleteCarried() implements CustomPacketPayload {
+        static final CustomPacketPayload.Type<DeleteCarried> TYPE = new CustomPacketPayload.Type<>(Bei.id("delete_carried"));
+        static final StreamCodec<FriendlyByteBuf, DeleteCarried> CODEC = StreamCodec.unit(new DeleteCarried());
+        @Override public CustomPacketPayload.Type<DeleteCarried> type() { return TYPE; }
+    }
+
     private record GiveStack(String item, int amount, int containerId, int slot, byte[] data) implements CustomPacketPayload {
         static final CustomPacketPayload.Type<GiveStack> TYPE = new CustomPacketPayload.Type<>(Bei.id("give_stack"));
         static final StreamCodec<FriendlyByteBuf, GiveStack> CODEC = StreamCodec.of(
@@ -72,6 +78,7 @@ public final class GiveChannel {
     static void register(PayloadRegistrar registrar) {
         registrar.playToServer(Give.TYPE, Give.CODEC, GiveChannel::onReceive);
         registrar.playToServer(GiveStack.TYPE, GiveStack.CODEC, GiveChannel::onGiveStack);
+        registrar.playToServer(DeleteCarried.TYPE, DeleteCarried.CODEC, (msg, ctx) -> { if (ctx.player() instanceof ServerPlayer sp && allowed(sp)) { sp.containerMenu.setCarried(ItemStack.EMPTY); sp.containerMenu.broadcastChanges(); } });
     }
 
     private static void onReceive(Give give, IPayloadContext context) {
@@ -92,6 +99,13 @@ public final class GiveChannel {
     }
 
     /** Asks for items in the inventory (called by the client). */
+    public static boolean hasDeleteChannel(net.minecraft.network.Connection connection) {
+        var game = net.minecraft.client.Minecraft.getInstance();
+        return game.getConnection() != null && game.getConnection().hasChannel(DeleteCarried.TYPE);
+    }
+
+    public static void deleteCarried() { PacketDistributor.sendToServer(new DeleteCarried()); }
+
     public static void toInventory(ItemStack stack, int amount) {
         send(stack, amount, 0, -1);
     }

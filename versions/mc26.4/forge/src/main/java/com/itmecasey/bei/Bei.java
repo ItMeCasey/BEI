@@ -22,6 +22,7 @@ public final class Bei {
         com.itmecasey.bei.net.ThemeChannel.register();
         com.itmecasey.bei.net.GiveChannel.register();
         com.itmecasey.bei.net.GroupChannel.register();
+        com.itmecasey.bei.net.BrewingChannel.register();
         LOGGER.info("Barely Enough Items loaded (Forge 26.4)");
     }
 

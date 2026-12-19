@@ -76,6 +76,10 @@ public final class JeiHooks {
         call("reload", new Class<?>[0], new Object[0], null);
     }
 
+    public static void onDisconnect() {
+        call("onRuntimeUnavailable", new Class<?>[0], new Object[0], null);
+    }
+
     @SuppressWarnings("unchecked")
     public static List<BeiRecipe> contribute() {
         return (List<BeiRecipe>) call("contribute", new Class<?>[0], new Object[0], List.of());

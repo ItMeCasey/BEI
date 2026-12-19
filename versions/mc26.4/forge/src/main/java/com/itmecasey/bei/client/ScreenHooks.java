@@ -42,6 +42,7 @@ public final class ScreenHooks {
             boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
             int mx = covered ? -1000 : event.getMouseX();
             int my = covered ? -1000 : event.getMouseY();
+            BrowserPanel.renderInventoryHighlight(event.getGuiGraphics(), screen);
             BrowserPanel.render(screen, event.getGuiGraphics(), mx, my);
             RecipePopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
             SettingsPopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
@@ -77,6 +78,14 @@ public final class ScreenHooks {
             return true;
         }
         return BrowserPanel.mouseClicked(screen, event.getInfo());
+    }
+
+    @SubscribeEvent
+    public static boolean onRelease(ScreenEvent.MouseButtonReleased.Pre event) {
+        if (event.getScreen() instanceof AbstractContainerScreen<?>) {
+            return BrowserPanel.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(event.getMouseX(), event.getMouseY(), new net.minecraft.client.input.MouseButtonInfo(event.getButton(), 0)));
+        }
+        return false;
     }
 
     @SubscribeEvent

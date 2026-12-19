@@ -18,6 +18,7 @@ public final class ServerEvents {
             RecipeChannel.sendAll(player);
             ThemeChannel.sendAll(player);
             GroupChannel.sendAll(player);
+            BrewingChannel.sendAll(player);
         });
     }
 }

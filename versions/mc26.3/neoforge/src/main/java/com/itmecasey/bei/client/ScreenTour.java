@@ -322,6 +322,50 @@ final class ScreenTour {
         shoot("uses_popup", SETTLE);
         then(2, () -> {
             RecipePopup.close();
+            moveMouse(200, 10);
+            Bei.LOGGER.info("BEI-SCR vanilla counts: fuel={} composter={} brewing={} anvil={} grindstone={} furnaceUses={}",
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:fuel").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:composting").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:brewing").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:anvil").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:grindstone").size(),
+                    com.itmecasey.bei.index.RecipeIndex.using(Items.FURNACE).size());
+            RecipePopup.open(Items.FURNACE, true);
+        });
+        shoot("station_uses", SETTLE);
+        then(2, () -> {
+            RecipePopup.close();
+            RecipePopup.openType("bei:fuel");
+        });
+        shoot("vanilla_fuel", SETTLE);
+        then(2, () -> {
+            RecipePopup.close();
+            var coalUses = com.itmecasey.bei.index.RecipeIndex.using(Items.IRON_ORE);
+            if (coalUses.isEmpty()) {
+                coalUses = com.itmecasey.bei.index.RecipeIndex.producing(Items.IRON_PICKAXE);
+            }
+            if (!coalUses.isEmpty()) {
+                var r = coalUses.get(0);
+                if (!Bookmarks.containsRecipe(r.id())) {
+                    Bookmarks.toggleRecipe(r);
+                }
+                RecipePopup.openRecipe(r);
+            } else {
+                RecipePopup.open(Items.IRON_PICKAXE, false);
+            }
+        });
+        shoot("recipe_bookmark", SETTLE);
+        then(2, () -> {
+            RecipePopup.close();
+            server("clear @p", "give @p minecraft:iron_ingot 4", "give @p minecraft:iron_pickaxe 1", "give @p minecraft:oak_planks 16", "give @p minecraft:cobblestone 32");
+            BrowserPanel.search("iron");
+            BrowserPanel.setInventoryHighlight(true);
+        });
+        then(20, () -> {});
+        shoot("inv_highlight", SETTLE);
+        then(2, () -> {
+            BrowserPanel.setInventoryHighlight(false);
+            BrowserPanel.search("");
             SettingsPopup.selectTab(0);
             SettingsPopup.toggle();
         });

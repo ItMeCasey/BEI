@@ -28,6 +28,8 @@ import org.jetbrains.annotations.Nullable;
 public final class RecipeIndex {
     private static volatile Map<Item, List<BeiRecipe>> byOutput = Map.of();
     private static volatile Map<Item, List<BeiRecipe>> byInput = Map.of();
+    private static volatile Map<Item, List<BeiRecipe>> byStation = Map.of();
+    private static volatile Map<String, BeiRecipe> byId = Map.of();
     private static volatile Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> byFluidOutput = Map.of();
     private static volatile Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> byFluidInput = Map.of();
     private static volatile int count;
@@ -44,7 +46,18 @@ public final class RecipeIndex {
     }
 
     public static List<BeiRecipe> using(Item item) {
-        return byInput.getOrDefault(item, List.of());
+        List<BeiRecipe> asStation = byStation.getOrDefault(item, List.of());
+        List<BeiRecipe> asInput = byInput.getOrDefault(item, List.of());
+        if (asStation.isEmpty()) return asInput;
+        if (asInput.isEmpty()) return asStation;
+        java.util.LinkedHashMap<String, BeiRecipe> merged = new java.util.LinkedHashMap<>();
+        for (BeiRecipe r : asStation) merged.putIfAbsent(r.id(), r);
+        for (BeiRecipe r : asInput) merged.putIfAbsent(r.id(), r);
+        return new ArrayList<>(merged.values());
+    }
+
+    public static @Nullable BeiRecipe byId(String id) {
+        return id == null ? null : byId.get(id);
     }
 
     /**
@@ -148,12 +161,10 @@ public final class RecipeIndex {
     /** Every recipe of one recipe type or card category (by id), each once. */
     public static List<BeiRecipe> ofType(String typeUid) {
         java.util.Map<String, BeiRecipe> found = new java.util.LinkedHashMap<>();
-        for (List<BeiRecipe> list : byOutput.values()) {
-            for (BeiRecipe recipe : list) {
-                if (typeUid.equals(recipe.recipeType()) || typeUid.equals(recipe.type())
-                        || recipe.category() != null && typeUid.equals(recipe.category().id().toString())) {
-                    found.putIfAbsent(recipe.id(), recipe);
-                }
+        for (BeiRecipe recipe : byId.values()) {
+            if (typeUid.equals(recipe.recipeType()) || typeUid.equals(recipe.type())
+                    || recipe.category() != null && typeUid.equals(recipe.category().id().toString())) {
+                found.putIfAbsent(recipe.id(), recipe);
             }
         }
         return new java.util.ArrayList<>(found.values());
@@ -163,13 +174,17 @@ public final class RecipeIndex {
     public static void useRecipes(List<BeiRecipe> recipes) {
         Map<Item, List<BeiRecipe>> out = new HashMap<>();
         Map<Item, List<BeiRecipe>> in = new HashMap<>();
+        Map<Item, List<BeiRecipe>> stations = new HashMap<>();
+        Map<String, BeiRecipe> ids = new HashMap<>();
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fout = new HashMap<>();
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fin = new HashMap<>();
         for (BeiRecipe recipe : recipes) {
-            index(recipe, out, in, fout, fin);
+            index(recipe, out, in, stations, ids, fout, fin);
         }
         byOutput = out;
         byInput = in;
+        byStation = stations;
+        byId = ids;
         byFluidOutput = fout;
         byFluidInput = fin;
         count = recipes.size();
@@ -179,13 +194,17 @@ public final class RecipeIndex {
     public static synchronized void addRecipes(List<BeiRecipe> recipes) {
         Map<Item, List<BeiRecipe>> out = copyOf(byOutput);
         Map<Item, List<BeiRecipe>> in = copyOf(byInput);
+        Map<Item, List<BeiRecipe>> stations = copyOf(byStation);
+        Map<String, BeiRecipe> ids = new HashMap<>(byId);
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fout = copyOf(byFluidOutput);
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fin = copyOf(byFluidInput);
         for (BeiRecipe recipe : recipes) {
-            index(recipe, out, in, fout, fin);
+            index(recipe, out, in, stations, ids, fout, fin);
         }
         byOutput = out;
         byInput = in;
+        byStation = stations;
+        byId = ids;
         byFluidOutput = fout;
         byFluidInput = fin;
         count = count + recipes.size();
@@ -198,6 +217,10 @@ public final class RecipeIndex {
         }
         byOutput = withoutIds(byOutput, ids);
         byInput = withoutIds(byInput, ids);
+        byStation = withoutIds(byStation, ids);
+        Map<String, BeiRecipe> nextIds = new HashMap<>(byId);
+        nextIds.keySet().removeAll(ids);
+        byId = nextIds;
         byFluidOutput = withoutIds(byFluidOutput, ids);
         byFluidInput = withoutIds(byFluidInput, ids);
         count = Math.max(0, count - ids.size());
@@ -248,6 +271,8 @@ public final class RecipeIndex {
         long start = System.nanoTime();
         Map<Item, List<BeiRecipe>> out = new HashMap<>();
         Map<Item, List<BeiRecipe>> in = new HashMap<>();
+        Map<Item, List<BeiRecipe>> stations = new HashMap<>();
+        Map<String, BeiRecipe> ids = new HashMap<>();
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fout = new HashMap<>();
         Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fin = new HashMap<>();
         int total = 0;
@@ -266,22 +291,25 @@ public final class RecipeIndex {
                     continue;
                 }
                 total++;
-                index(recipe, out, in, fout, fin);
+                index(recipe, out, in, stations, ids, fout, fin);
             } catch (RuntimeException e) {
                 Bei.LOGGER.debug("Could not read recipe {}", holder.id(), e);
             }
         }
         List<BeiRecipe> extra = new ArrayList<>(com.itmecasey.bei.plugin.PluginHost.contribute());
         extra.addAll(com.itmecasey.bei.compat.ModJsCompat.infoRecipes());
+        extra.addAll(VanillaRecipes.contribute());
         for (BeiRecipe recipe : extra) {
             if (com.itmecasey.bei.compat.ModJsCompat.hiddenCategory(recipe)) {
                 continue;
             }
             total++;
-            index(recipe, out, in, fout, fin);
+            index(recipe, out, in, stations, ids, fout, fin);
         }
         byOutput = out;
         byInput = in;
+        byStation = stations;
+        byId = ids;
         byFluidOutput = fout;
         byFluidInput = fin;
         count = total;
@@ -289,8 +317,17 @@ public final class RecipeIndex {
     }
 
     private static void index(BeiRecipe recipe, Map<Item, List<BeiRecipe>> out, Map<Item, List<BeiRecipe>> in,
+                              Map<Item, List<BeiRecipe>> stations, Map<String, BeiRecipe> ids,
                               Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fout,
                               Map<net.minecraft.world.level.material.Fluid, List<BeiRecipe>> fin) {
+        if (recipe.id() != null) {
+            ids.put(recipe.id(), recipe);
+        }
+        for (ItemStack st : recipe.stations()) {
+            if (!st.isEmpty()) {
+                add(stations, st.getItem(), recipe);
+            }
+        }
         for (ItemStack stack : recipe.outputs()) {
             add(out, stack.getItem(), recipe);
             net.minecraft.world.level.material.Fluid fluid = com.itmecasey.bei.api.FluidStacks.fluidOf(stack);

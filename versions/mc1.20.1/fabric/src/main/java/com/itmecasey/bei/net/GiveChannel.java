@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 public final class GiveChannel {
     private static final ResourceLocation GIVE = Bei.id("give");
     private static final ResourceLocation GIVE_STACK = Bei.id("give_stack");
+    private static final ResourceLocation DELETE_CARRIED = Bei.id("delete_carried");
 
     private GiveChannel() {}
 
@@ -31,6 +32,8 @@ public final class GiveChannel {
             int slot = buf.readVarInt() - 1;
             server.execute(() -> handle(player, item, amount, containerId, slot, null));
         });
+        ServerPlayNetworking.registerGlobalReceiver(DELETE_CARRIED, (server, player, handler, buf, responseSender) ->
+            server.execute(() -> { if (allowed(player)) { player.containerMenu.setCarried(ItemStack.EMPTY); player.containerMenu.broadcastChanges(); } }));
         ServerPlayNetworking.registerGlobalReceiver(GIVE_STACK, (server, player, handler, buf, responseSender) -> {
             String item = buf.readUtf(256);
             int amount = buf.readVarInt();
@@ -47,6 +50,11 @@ public final class GiveChannel {
         return ClientAccess.canSendGive();
     }
 
+    public static boolean hasDeleteChannel(net.minecraft.network.Connection connection) {
+        var game = net.minecraft.client.Minecraft.getInstance();
+        return game.getSingleplayerServer() != null || ClientPlayNetworking.canSend(DELETE_CARRIED);
+    }
+    public static void deleteCarried() { ClientAccess.send(DELETE_CARRIED, PacketByteBufs.empty()); }
     public static void toInventory(ItemStack stack, int amount) { send(stack, amount, 0, -1); }
     public static void toSlot(ItemStack stack, int amount, int containerId, int slot) { send(stack, amount, containerId, slot); }
 

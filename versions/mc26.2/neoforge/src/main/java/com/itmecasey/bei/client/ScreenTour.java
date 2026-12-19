@@ -479,6 +479,13 @@ final class ScreenTour {
         shoot("recipe_stations", SETTLE);
         then(2, () -> {
             RecipePopup.close();
+            Bei.LOGGER.info("BEI-SCR vanilla counts: fuel={} composter={} brewing={} anvil={} grindstone={} furnaceUses={}",
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:fuel").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:composting").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:brewing").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:anvil").size(),
+                    com.itmecasey.bei.index.RecipeIndex.ofType("bei:grindstone").size(),
+                    com.itmecasey.bei.index.RecipeIndex.using(Items.FURNACE).size());
             RecipePopup.open(Items.STICK, true);
         });
         shoot("uses_popup", SETTLE);

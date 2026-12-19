@@ -64,6 +64,16 @@ public final class GiveChannel {
         }
     }
 
+    private record DeleteCarried() implements CustomPacketPayload {
+        static final CustomPacketPayload.Type<DeleteCarried> TYPE = new CustomPacketPayload.Type<>(Bei.id("delete_carried"));
+        static final StreamCodec<FriendlyByteBuf, DeleteCarried> CODEC = StreamCodec.unit(new DeleteCarried());
+
+        @Override
+        public CustomPacketPayload.Type<DeleteCarried> type() {
+            return TYPE;
+        }
+    }
+
     private GiveChannel() {
     }
 
@@ -71,6 +81,22 @@ public final class GiveChannel {
     public static void register(PayloadRegistrar registrar) {
         registrar.playToServer(Give.TYPE, Give.CODEC, GiveChannel::onGive);
         registrar.playToServer(GiveStack.TYPE, GiveStack.CODEC, GiveChannel::onGiveStack);
+        registrar.playToServer(DeleteCarried.TYPE, DeleteCarried.CODEC, GiveChannel::onDeleteCarried);
+    }
+
+    private static void onDeleteCarried(DeleteCarried msg, IPayloadContext context) {
+        if (context.player() instanceof ServerPlayer player && allowed(player)) {
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    public static void deleteCarried() {
+        ClientPacketDistributor.sendToServer(new DeleteCarried());
+    }
+
+    public static boolean hasDeleteChannel(net.minecraft.network.Connection connection) {
+        return Channels.isRemotePresent(connection, DeleteCarried.TYPE.id());
     }
 
     private static void onGive(Give give, IPayloadContext context) {

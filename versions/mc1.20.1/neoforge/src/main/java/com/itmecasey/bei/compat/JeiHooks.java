@@ -99,4 +99,8 @@ public final class JeiHooks {
     public static boolean handlesRecipeType(String recipeType) {
         return (Boolean) call("handlesRecipeType", new Class<?>[] {String.class}, new Object[] {recipeType}, Boolean.FALSE);
     }
+
+    public static void onDisconnect() {
+        call("onRuntimeUnavailable", new Class<?>[0], new Object[0], null);
+    }
 }

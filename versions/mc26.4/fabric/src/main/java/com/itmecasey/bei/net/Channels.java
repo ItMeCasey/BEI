@@ -22,6 +22,7 @@ public final class Channels {
         RecipeChannel.registerPayload(PayloadTypeRegistry.clientboundPlay());
         ThemeChannel.registerPayload(PayloadTypeRegistry.clientboundPlay());
         GroupChannel.registerPayload(PayloadTypeRegistry.clientboundPlay());
+        BrewingChannel.registerPayload(PayloadTypeRegistry.clientboundPlay());
         GiveChannel.registerPayload(PayloadTypeRegistry.serverboundPlay());
         GiveChannel.registerServer();
     }
@@ -35,6 +36,7 @@ public final class Channels {
         RecipeChannel.registerClient();
         ThemeChannel.registerClient();
         GroupChannel.registerClient();
+        BrewingChannel.registerClient();
     }
 
     /** Kept for compatibility with shared callers. */

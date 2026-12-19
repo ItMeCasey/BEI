@@ -20,6 +20,33 @@ import org.jetbrains.annotations.Nullable;
  * is under the mouse, bookmarks an item, opens the recipes of an item or checks whether an item is hidden gets BEI's answer.
  */
 final class JeiScreens {
+    record ScreenHandler(Class<?> screenClass, Object handler) {}
+    static final List<ScreenHandler> SCREEN_HANDLERS = new ArrayList<>();
+
+    static synchronized void clearHandlers() { SCREEN_HANDLERS.clear(); }
+
+    static synchronized void addScreenHandler(Class<?> screenClass, Object handler) {
+        if (screenClass != null && handler != null) SCREEN_HANDLERS.add(new ScreenHandler(screenClass, handler));
+    }
+
+    static Optional<Object> guiProperties(Object screen) {
+        if (screen == null) return Optional.empty();
+        List<ScreenHandler> snapshot;
+        synchronized (JeiScreens.class) { snapshot = new ArrayList<>(SCREEN_HANDLERS); }
+        for (ScreenHandler entry : snapshot) {
+            if (entry.screenClass().isInstance(screen)) {
+                try {
+                    java.lang.reflect.Method m = JeiTransfers.find(entry.handler().getClass(), "apply", 1);
+                    if (m != null) {
+                        Object props = m.invoke(entry.handler(), screen);
+                        if (props != null) return Optional.of(props);
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {}
+            }
+        }
+        return Optional.empty();
+    }
+
     private JeiScreens() {
     }
 

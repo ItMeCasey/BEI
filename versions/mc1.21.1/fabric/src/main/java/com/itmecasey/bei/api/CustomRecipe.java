@@ -90,8 +90,8 @@ public final class CustomRecipe {
         }
 
         public CustomRecipe build() {
-            if (outputs.isEmpty()) {
-                throw new IllegalStateException("A recipe needs at least one output");
+            if (outputs.isEmpty() && inputs.isEmpty()) {
+                throw new IllegalStateException("A recipe needs at least one input or output");
             }
             return new CustomRecipe(this);
         }

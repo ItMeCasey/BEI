@@ -39,6 +39,16 @@ public final class GiveChannel {
         }
     }
 
+    private record DeleteCarried() implements CustomPacketPayload {
+        static final CustomPacketPayload.Type<DeleteCarried> TYPE = new CustomPacketPayload.Type<>(Bei.id("delete_carried"));
+        static final StreamCodec<FriendlyByteBuf, DeleteCarried> CODEC = StreamCodec.unit(new DeleteCarried());
+
+        @Override
+        public CustomPacketPayload.Type<DeleteCarried> type() {
+            return TYPE;
+        }
+    }
+
     private record GiveStack(String item, int amount, int containerId, int slot, byte[] data) implements CustomPacketPayload {
         static final CustomPacketPayload.Type<GiveStack> TYPE = new CustomPacketPayload.Type<>(Bei.id("give_stack"));
         static final StreamCodec<FriendlyByteBuf, GiveStack> CODEC = StreamCodec.of(
@@ -64,10 +74,18 @@ public final class GiveChannel {
     public static void registerPayload(PayloadTypeRegistry<RegistryFriendlyByteBuf> registry) {
         registry.register(Give.TYPE, Give.CODEC);
         registry.register(GiveStack.TYPE, GiveStack.CODEC);
+        registry.register(DeleteCarried.TYPE, DeleteCarried.CODEC);
     }
 
     public static void registerServer() {
         ServerPlayNetworking.registerGlobalReceiver(Give.TYPE, (give, context) -> handle(context.player(), give));
+        ServerPlayNetworking.registerGlobalReceiver(DeleteCarried.TYPE, (msg, context) -> {
+            ServerPlayer player = context.player();
+            if (allowed(player)) {
+                player.containerMenu.setCarried(ItemStack.EMPTY);
+                player.containerMenu.broadcastChanges();
+            }
+        });
         ServerPlayNetworking.registerGlobalReceiver(GiveStack.TYPE, (give, context) -> {
             ServerPlayer player = context.player();
             if (allowed(player)) {
@@ -79,6 +97,14 @@ public final class GiveChannel {
 
     public static boolean isRemotePresent(net.minecraft.network.Connection connection) {
         return Channels.isRemotePresent(connection, Give.TYPE);
+    }
+
+    public static boolean hasDeleteChannel(net.minecraft.network.Connection connection) {
+        return Channels.isRemotePresent(connection, DeleteCarried.TYPE);
+    }
+
+    public static void deleteCarried() {
+        ClientAccess.send(new DeleteCarried());
     }
 
     public static void toInventory(ItemStack stack, int amount) {
@@ -103,6 +129,11 @@ public final class GiveChannel {
     private static final class ClientAccess {
         static net.minecraft.core.RegistryAccess registries() {
             return net.minecraft.client.Minecraft.getInstance().level.registryAccess();
+        }
+
+        static boolean hasDeleteChannel() {
+            net.minecraft.client.Minecraft game = net.minecraft.client.Minecraft.getInstance();
+            return game.getSingleplayerServer() != null || ClientPlayNetworking.canSend(DeleteCarried.TYPE);
         }
 
         static boolean hasStackChannel() {
