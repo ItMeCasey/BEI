@@ -50,3 +50,27 @@ server.err
 
 # Client and server logs written by test runs
 logs/
+
+# Build, IDE, and runtime outputs
+runs/
+crash-reports/
+dist/
+release/
+*.launch
+
+# Agent worktrees, scratchpads, temp scripts, and review artifacts
+.claude/
+worktrees/
+local-maven/
+devlibs/
+scratch/
+scratchpad/
+tmp/
+temp/
+*.tmp
+*.bak
+*_tmp.py
+*_scratch.py
+docs/frames/
+frames/
+sound-review/
