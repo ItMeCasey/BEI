@@ -73,4 +73,5 @@ temp/
 *_scratch.py
 docs/frames/
 frames/
+gallery/*.mp4
 sound-review/
