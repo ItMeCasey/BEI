@@ -132,7 +132,9 @@ public final class Groups {
         }
         Map<String, ItemEntry> byId = new HashMap<>();
         for (ItemEntry entry : entries) {
-            byId.put(entry.id, entry);
+            if (!entry.fluid) {
+                byId.put(entry.id, entry);
+            }
         }
         Set<Item> hidden = new HashSet<>();
         List<String> allHidden = new ArrayList<>(hiddenSpecs);
@@ -182,14 +184,14 @@ public final class Groups {
             String tag = spec.substring(1);
             String full = tag.contains(":") ? tag : "minecraft:" + tag;
             for (ItemEntry entry : entries) {
-                if (entry.tags.contains(full)) {
+                if (!entry.fluid && entry.tags.contains(full)) {
                     out.add(entry);
                 }
             }
         } else if (spec.startsWith("@")) {
             String mod = spec.substring(1);
             for (ItemEntry entry : entries) {
-                if (entry.mod.equals(mod)) {
+                if (!entry.fluid && entry.mod.equals(mod)) {
                     out.add(entry);
                 }
             }
@@ -224,6 +226,10 @@ public final class Groups {
         List<Cell> cells = new ArrayList<>(found.size());
         Set<Group> seen = new HashSet<>();
         for (ItemEntry entry : found) {
+            if (entry.fluid) {
+                cells.add(new Cell(entry, null, false));
+                continue;
+            }
             Group group = resolved.groupOf().get(entry.item);
             if (group == null) {
                 cells.add(new Cell(entry, null, false));

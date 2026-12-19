@@ -88,6 +88,8 @@ public final class RecipePopup {
     private static final WindowPos POS = new WindowPos("recipe");
     private static @Nullable String selectedKey;
     private static int scroll;
+    private static int page;
+    private static int totalPages = 1;
     private static boolean barDragging;
     private static int contentTotal;
     private static int headerH;
@@ -99,6 +101,17 @@ public final class RecipePopup {
     private static boolean forwardShown;
 
     private RecipePopup() {
+    }
+
+    /** Whether the mouse is over the open popup, so what lies behind it must not react (no hover, no tooltips). */
+    public static boolean coversMouse() {
+        if (HISTORY.isEmpty()) {
+            return false;
+        }
+        Minecraft game = Minecraft.getInstance();
+        double mx = game.mouseHandler.getScaledXPos(game.getWindow());
+        double my = game.mouseHandler.getScaledYPos(game.getWindow());
+        return Ui.in(mx, my, POS.x(), POS.y(), pw, ph);
     }
 
     /** For the screen tour: what the popup shows now, as one log line. */
@@ -121,24 +134,18 @@ public final class RecipePopup {
         return text.toString();
     }
 
-    /** Whether the mouse is over the open popup, so what lies behind it must not react (no hover, no tooltips). */
-    public static boolean coversMouse() {
-        if (HISTORY.isEmpty()) {
-            return false;
-        }
-        Minecraft game = Minecraft.getInstance();
-        double mx = game.mouseHandler.getScaledXPos(game.getWindow());
-        double my = game.mouseHandler.getScaledYPos(game.getWindow());
-        return Ui.in(mx, my, POS.x(), POS.y(), pw, ph);
+    /** The screen position of the center of the first item slot a recipe card drew (used by the screenshot tour), or null. */
+    static int[] firstSlotCenter() {
+        return HITS.isEmpty() ? null : new int[] {HITS.get(0).x() + 8, HITS.get(0).y() + 8};
     }
 
     public static boolean isOpen() {
         return !HISTORY.isEmpty();
     }
 
-    /** Opens the popup on a browser entry: a variant (data differs from the default stack) shows only the recipes of that exact stack. */
+    /** Opens the popup on a browser entry: a variant or fluid shows only the recipes of that exact stack. */
     public static void open(ItemStack stack, boolean uses) {
-        if (!RecipeIndex.isVariant(stack)) {
+        if (!RecipeIndex.isVariant(stack) && com.itmecasey.bei.api.FluidStacks.fluidOf(stack) == null) {
             open(stack.getItem(), uses);
             return;
         }
@@ -149,6 +156,7 @@ public final class RecipePopup {
         FORWARD.clear();
         selectedKey = null;
         scroll = 0;
+        page = 0;
     }
 
     public static void open(Item item, boolean uses) {
@@ -157,6 +165,7 @@ public final class RecipePopup {
         FORWARD.clear();
         selectedKey = null;
         scroll = 0;
+        page = 0;
     }
 
     /** Opens the popup on every recipe of one category (a recipe click area on a machine screen). */
@@ -168,6 +177,7 @@ public final class RecipePopup {
         FORWARD.clear();
         selectedKey = null;
         scroll = 0;
+        page = 0;
     }
 
     public static void close() {
@@ -176,12 +186,14 @@ public final class RecipePopup {
         FORWARD.clear();
         selectedKey = null;
         scroll = 0;
+        page = 0;
     }
 
     private static void back() {
         FORWARD.push(HISTORY.pop());
         selectedKey = null;
         scroll = 0;
+        page = 0;
     }
 
     private static void forward() {
@@ -189,7 +201,34 @@ public final class RecipePopup {
             HISTORY.push(FORWARD.pop());
             selectedKey = null;
             scroll = 0;
+            page = 0;
         }
+    }
+
+    /** Splits recipes into contiguous pages that fit inside {@code viewport} (gap only between cards); every page holds at least one recipe. */
+    static List<List<BeiRecipe>> paginate(List<BeiRecipe> list, int viewport, int gap, java.util.function.ToIntFunction<BeiRecipe> heightFn) {
+        List<List<BeiRecipe>> pages = new ArrayList<>();
+        if (list.isEmpty()) {
+            return pages;
+        }
+        List<BeiRecipe> current = new ArrayList<>();
+        int used = 0;
+        for (BeiRecipe recipe : list) {
+            int h = Math.max(1, heightFn.applyAsInt(recipe));
+            int needed = current.isEmpty() ? h : gap + h;
+            if (!current.isEmpty() && used + needed > viewport) {
+                pages.add(current);
+                current = new ArrayList<>();
+                used = 0;
+                needed = h;
+            }
+            current.add(recipe);
+            used += needed;
+        }
+        if (!current.isEmpty()) {
+            pages.add(current);
+        }
+        return pages;
     }
 
     // ---- grouping by station ----------------------------------------------------------------------
@@ -392,19 +431,24 @@ public final class RecipePopup {
         forwardShown = !FORWARD.isEmpty();
         int perRow = Math.max(1, (pw - 12 - (backShown ? 20 : 0) - (forwardShown ? 20 : 0)) / (STATION + 2));
         int stationRows = stations.isEmpty() ? 0 : (stations.size() + perRow - 1) / perRow;
+        boolean usePages = BeiConfig.usePages();
+        int pageBarH = usePages ? 18 : 0;
         headerH = 26 + stationRows * (STATION + 2) + 4;
-        ph = Math.min(Math.min(screenH - 16, 300), Math.max(70, headerH + total + 8));
+        ph = Math.min(Math.min(screenH - 16, 300), Math.max(70 + pageBarH, headerH + total + 8 + pageBarH));
         POS.update(mx, my, screenW, screenH, pw, ph);
         int px = POS.x();
         int py = POS.y();
 
         g.nextStratum();
         Ui.panel(g, px, py, pw, ph);
+        if (BeiConfig.viewerOpacity() < 0.25) {
+            g.outline(px, py, pw, ph, Ui.border());
+        }
         String tip = null;
         List<Component> tipLines = null;
 
         ItemStack icon = entry.variant() != null ? entry.variant() : entry.item().getDefaultInstance();
-        g.item(icon, px + 5, py + 4);
+        Ui.stack(g, icon, px + 5, py + 4);
         String name = entry.type() != null ? I18n.get("bei.popup.type", icon.getHoverName().getString())
                 : (entry.uses() ? I18n.get("bei.popup.uses") + ": " : "") + icon.getHoverName().getString();
         int nameMax = pw - 24 - 26;
@@ -462,7 +506,7 @@ public final class RecipePopup {
         }
 
         bodyTop = py + headerH;
-        bodyBottom = py + ph - 6;
+        bodyBottom = py + ph - (usePages ? 22 : 6);
         HITS.clear();
         PLUS.clear();
         DIMMED.clear();
@@ -471,8 +515,26 @@ public final class RecipePopup {
         frameMouseX = mx;
         frameMouseY = my;
         if (list.isEmpty()) {
+            totalPages = 1;
+            page = 0;
             String none = I18n.get(RecipeIndex.count() == 0 ? (ServerCheck.hasBei() ? "bei.recipes.loading" : "bei.recipes.no_server") : "bei.recipes.none");
             g.text(font, none, px + 8, bodyTop + 4, Ui.dim(), false);
+        } else if (usePages) {
+            contentTotal = total;
+            int viewport = Math.max(1, bodyBottom - bodyTop);
+            List<List<BeiRecipe>> pages = paginate(list, viewport, CARD_GAP, RecipePopup::cardHeight);
+            totalPages = Math.max(1, pages.size());
+            page = Math.max(0, Math.min(page, totalPages - 1));
+            g.enableScissor(px, bodyTop, px + pw, bodyBottom);
+            long second = System.currentTimeMillis() / 1000;
+            int y = bodyTop;
+            for (BeiRecipe recipe : pages.get(page)) {
+                int h = cardHeight(recipe);
+                drawCard(g, font, recipe, px + 6, y, pw - 12, h, second);
+                y += h + CARD_GAP;
+            }
+            g.disableScissor();
+            pumpCapture(mx, my);
         } else {
             contentTotal = total;
             int viewport = bodyBottom - bodyTop;
@@ -503,6 +565,25 @@ public final class RecipePopup {
                 Ui.round(g, px + pw - 6, bodyTop, 4, viewport, Ui.field());
                 boolean overBar = Ui.in(mx, my, px + pw - 10, bodyTop, 10, viewport);
                 Ui.round(g, px + pw - 6, thumbY, 4, thumb, barDragging || overBar ? Ui.accent() : Ui.dim());
+            }
+        }
+        if (usePages) {
+            int barY = py + ph - 18;
+            int prevX = px + 6;
+            int nextX = px + pw - 22;
+            double ctrlAlpha = Math.max(0.55, BeiConfig.viewerOpacity());
+            boolean overPrev = Ui.in(mx, my, prevX, barY, 16, 14);
+            boolean overNext = Ui.in(mx, my, nextX, barY, 16, 14);
+            Ui.round(g, prevX, barY, 16, 14, overPrev ? Ui.cardHover(ctrlAlpha) : Ui.card(ctrlAlpha));
+            g.text(font, "‹", prevX + (16 - font.width("‹")) / 2, barY + 3, Ui.text(), false);
+            Ui.round(g, nextX, barY, 16, 14, overNext ? Ui.cardHover(ctrlAlpha) : Ui.card(ctrlAlpha));
+            g.text(font, "›", nextX + (16 - font.width("›")) / 2, barY + 3, Ui.text(), false);
+            String label = (page + 1) + " / " + totalPages;
+            g.text(font, label, px + (pw - font.width(label)) / 2, barY + 3, Ui.dim(), Ui.shadow());
+            if (overPrev) {
+                tip = "bei.tip.prev_page";
+            } else if (overNext) {
+                tip = "bei.tip.next_page";
             }
         }
         if (Ui.in(mx, my, px, bodyTop, pw, bodyBottom - bodyTop)) {
@@ -693,11 +774,6 @@ public final class RecipePopup {
         }
     }
 
-    /** The screen position of the center of the first item slot a recipe card drew (used by the screenshot tour), or null. */
-    static int[] firstSlotCenter() {
-        return HITS.isEmpty() ? null : new int[] {HITS.get(0).x() + 8, HITS.get(0).y() + 8};
-    }
-
     private static void slotBox(GuiGraphicsExtractor g, int x, int y) {
         if (BeiConfig.slotBackground()) {
             Ui.round(g, x - 1, y - 1, 18, 18, Ui.field());
@@ -835,6 +911,7 @@ public final class RecipePopup {
             if (Ui.in(mx, my, button.x(), button.y(), STATION, STATION)) {
                 selectedKey = button.station().key();
                 scroll = 0;
+                page = 0;
                 return true;
             }
         }
@@ -842,7 +919,19 @@ public final class RecipePopup {
             POS.startDrag(mx, my);
             return true;
         }
-        if (contentTotal > bodyBottom - bodyTop && Ui.in(mx, my, px + pw - 10, bodyTop, 10, bodyBottom - bodyTop)) {
+        if (BeiConfig.usePages()) {
+            int barY = py + ph - 18;
+            if (yIn(my, barY, 14)) {
+                if (Ui.in(mx, my, px + 6, barY, 16, 14)) {
+                    page = (page - 1 + totalPages) % totalPages;
+                    return true;
+                }
+                if (Ui.in(mx, my, px + pw - 22, barY, 16, 14)) {
+                    page = (page + 1) % totalPages;
+                    return true;
+                }
+            }
+        } else if (contentTotal > bodyBottom - bodyTop && Ui.in(mx, my, px + pw - 10, bodyTop, 10, bodyBottom - bodyTop)) {
             barDragging = true;
             return true;
         }
@@ -870,6 +959,10 @@ public final class RecipePopup {
             open(stack, event.button() == 1);
         }
         return true;
+    }
+
+    private static boolean yIn(double my, int y, int h) {
+        return my >= y && my < y + h;
     }
 
     /** Clicks a plus button: a plugin's transfer handler when it answers for the open menu, otherwise BEI's own fill. */
@@ -915,7 +1008,13 @@ public final class RecipePopup {
                 // A broken painter only loses its scrolling.
             }
         }
-        scroll -= (int) Math.signum(deltaY) * 20;
+        if (BeiConfig.usePages()) {
+            if (totalPages > 1) {
+                page = Math.max(0, Math.min(page + (deltaY < 0 ? 1 : -1), totalPages - 1));
+            }
+        } else {
+            scroll -= (int) Math.signum(deltaY) * 20;
+        }
         return true;
     }
 
@@ -927,25 +1026,45 @@ public final class RecipePopup {
             close();
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_BACKSPACE || event.key() == GLFW.GLFW_KEY_LEFT) {
+        if (ClientInit.matches(ClientInit.RECIPE_BACK, event)) {
             if (HISTORY.size() > 1) {
                 back();
             }
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_RIGHT) {
+        if (ClientInit.matches(ClientInit.RECIPE_FORWARD, event)) {
             forward();
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.PREV_PAGE, event)) {
+            if (BeiConfig.usePages()) {
+                if (totalPages > 1) {
+                    page = Math.max(0, page - 1);
+                }
+            } else {
+                scroll = Math.max(0, scroll - Math.max(20, bodyBottom - bodyTop));
+            }
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.NEXT_PAGE, event)) {
+            if (BeiConfig.usePages()) {
+                if (totalPages > 1) {
+                    page = Math.min(totalPages - 1, page + 1);
+                }
+            } else {
+                scroll += Math.max(20, bodyBottom - bodyTop);
+            }
             return true;
         }
         ItemStack stack = hovered(mx, my);
         if (stack != null) {
-            if (event.key() == GLFW.GLFW_KEY_A) {
+            if (ClientInit.matches(ClientInit.BOOKMARK, event)) {
                 Bookmarks.toggle(Bookmarks.keyOf(stack));
-            } else if (ClientInit.SHOW_RECIPES.matches(event)) {
+            } else if (ClientInit.matches(ClientInit.SHOW_RECIPES, event)) {
                 open(stack, false);
-            } else if (ClientInit.SHOW_USES.matches(event)) {
+            } else if (ClientInit.matches(ClientInit.SHOW_USES, event)) {
                 open(stack, true);
-            } else if (ClientInit.SET_PROJECT.matches(event)) {
+            } else if (ClientInit.matches(ClientInit.SET_PROJECT, event)) {
                 toggleProject(stack.getItem());
             }
             return true;

@@ -237,6 +237,21 @@ public final class JeiBridge {
         return right;
     }
 
+    /**
+     * Where the left-side bookmarks panel must stop: the left edge of the screen's own area, pushed left by any area a
+     * plugin says to keep clear that sticks out to the left of it.
+     */
+    public static int extraLeft(Object screen, int guiLeft) {
+        int left = guiLeft;
+        for (Object area : extraAreaObjects(screen)) {
+            int[] rect = rectOf(area);
+            if (rect != null && rect[0] + rect[2] <= guiLeft + 4) {
+                left = Math.min(left, rect[0]);
+            }
+        }
+        return left;
+    }
+
     /** The ghost-ingredient handlers registered for this screen. */
     static synchronized List<Object> ghostHandlers(Object screen) {
         List<Object> out = new ArrayList<>();

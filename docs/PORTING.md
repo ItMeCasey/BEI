@@ -22,8 +22,21 @@ Everything else (index, search, groups, themes, blueprint, project, cheat mode, 
 
 - **NeoForge 26.1.2 and 1.21.1** share the code of their Forge builds. What changes is the loader layer: `net.neoforged` packages, a `(IEventBus, ModContainer)` mod constructor, `ModConfigSpec`, mod-bus event registration, and networking through payload records with stream codecs (one optional registrar, `net/Channels.java`) in place of `SimpleChannel`. NeoForge handlers cancel events with `setCanceled`, and the project HUD registers with `RegisterGuiLayersEvent`.
 - **1.20.1 (Forge and NeoForge)** is derived from the 1.21.1 tree. There are no data components and no `RecipeHolder` (recipes are `Recipe` objects with `getId()`), `ResourceLocation` is built with its constructor, tooltips come from `getTooltipLines(Player, TooltipFlag)`, and the HUD registers with `RegisterGuiOverlaysEvent`. Networking is Forge's classic `SimpleChannel`, kept optional.
-- NeoForge 1.20.1 still uses the `net.minecraftforge` package names, so its tree differs from Forge 1.20.1 only in build files and a few calls.
+- **NeoForge 1.20.1** still uses the `net.minecraftforge` package names, so its tree differs from Forge 1.20.1 only in build files and a few calls.
 - The 1.20.1 builds need Java 17 for Gradle; a newer default JDK fails.
+
+## Fabric (26.4, 26.3, 26.2, 26.1.2, 1.21.1, 1.20.1)
+
+All six Fabric builds live under `versions/mc<ver>/fabric` and share the same design:
+
+- **Entry points & metadata**: `fabric.mod.json` declares dynamic `provides` (`jei`, `roughlyenoughitems`, plus `emi` on `1.21.1`/`1.20.1`) with no conflicting self-`conflicts` entries. `bei.mixins.json` registers `ContainerScreenAccessor`, `ContainerScreenMixin`, `KeyboardHandlerMixin` (on 1.x for `charTyped`), and `ScreenMixin`.
+- **Viewer plugin bridges** (dispatched and isolated independently by `JeiHooks`):
+  - **JEI** (`jei_mod_plugin`) on all 6 Fabric versions.
+  - **REI** (`rei_client`, `rei_plugins`, `rei_common`) on all 6 Fabric versions. BEI replaces `me/shedaniel/rei/impl/ClientInternals` with a clean implementation so REI's static init does not load Architectury classes, and keeps **zero** `dev/architectury/**` classes in jars. REI plugins that trigger `EntryStack$Settings.<clinit>` (or `FluidStack`) still need Architectury installed at runtime; if Architectury is absent, `JeiHooks` catches the `LinkageError` and disables only the REI bridge.
+  - **EMI** (`emi`) on Fabric `1.21.1` and `1.20.1` (EMI has no 26.x release). Because EMI's `-api` jars omit `EmptyEmiStack`, `ItemEmiStack`, `FluidEmiStack`, `ListEmiIngredient`, and `TagEmiIngredient`, BEI provides minimal MIT-compatible implementations under `src/main/java/dev/emi/emi/api/stack/` (`DataComponentPatch` on `1.21.1`, `CompoundTag` on `1.20.1`).
+- **Remapping on 1.x**: `extractNamedApis` extracts only public API packages from Loom-remapped `compileClasspath` jars into `build/generated/namedApis` so `compileJava`, `test`, `runClient`, and `jar` share one Mojang-named pipeline and `remapJar` remaps once to intermediary. `apiJar` sets `addNestedDependencies = false` so `basic-math` is never nested inside the API-only jar.
+- **Fluid rendering**: `FluidArt` uses `FluidRenderHandlerRegistry` on 1.x and `model.tintSource().colorInWorld(...)` (with `0xFF3F76E4` fallback for `Fluids.WATER`) on 26.x.
+- **Networking**: Payload codecs via `PayloadTypeRegistry` on `1.21.1` / `26.x`; classic `ResourceLocation` + `PacketByteBufs.create()` on `1.20.1`.
 
 ## 26.2 and 26.3
 

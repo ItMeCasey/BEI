@@ -157,16 +157,13 @@ final class ScreenTour {
         // The fluid list.
         then(2, () -> {
             Cheats.toggle();
-            BrowserPanel.showFluids(true);
-            BrowserPanel.search("");
+            BrowserPanel.search("water");
             Bei.LOGGER.info("BEI-SCR fluids listed: {}", com.itmecasey.bei.index.FluidIndex.entries().stream().map(e -> e.id + "=" + e.nameLower).toList());
         });
-        shoot("fluids_list", 30);
         then(2, () -> BrowserPanel.search("water"));
         shoot("fluids_water", SETTLE);
         then(2, () -> BrowserPanel.search("lava"));
         shoot("fluids_lava", SETTLE);
-        then(2, () -> BrowserPanel.showFluids(false));
     }
 
     private static final boolean UI_ONLY = "ui".equals(System.getenv("BEI_SCREENS"));

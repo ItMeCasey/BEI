@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026.12.5, all 18 builds (Forge, NeoForge, and Fabric)
+
+Fabric support (`26.4`, `26.3`, `26.2`, `26.1.2`, `1.21.1`, `1.20.1`) plus UI & UX overhaul: cleaner settings, separated transparency, inline fluids, left-side bookmarks, pagination, mod chapter rail, and full keybind control.
+
+- **Fabric builds with multi-viewer plugin bridges**: Added self-contained Fabric modules under `versions/mc<ver>/fabric` for all 6 Minecraft versions (`26.4`, `26.3`, `26.2`, `26.1.2`, `1.21.1`, `1.20.1`) with JEI plugin bridge (`jei_mod_plugin`) and REI plugin bridge (`rei_client`/`rei_plugins`/`rei_common`) on all 6, plus EMI plugin bridge (`emi`) on Fabric `1.21.1` and `1.20.1` (EMI has no 26.x release).
+  - Replaces `me/shedaniel/rei/impl/ClientInternals` with a clean MIT implementation so REI's static init does not load Architectury classes when Architectury isn't installed; keeps zero `dev/architectury/**` classes in jars (note: REI plugins that reference Architectury types such as `EntryStack$Settings` or `FluidStack` still need Architectury installed at runtime, and `JeiHooks` isolates any unavailable bridge safely).
+  - Includes clean minimal implementations for the 5 stack/ingredient classes omitted from EMI's `-api` jars (`EmptyEmiStack`, `ItemEmiStack`, `FluidEmiStack`, `ListEmiIngredient`, `TagEmiIngredient`) on `1.21.1` and `1.20.1`.
+  - Uses `extractNamedApis` on 1.x so compiled BEI classes and embedded public viewer APIs remap cleanly to intermediary once, with `addNestedDependencies = false` on `apiJar`.
+  - Fixed water fluid tinting on Fabric 26.x (`FluidArt` now calls `colorInWorld(...)` with a `0xFF3F76E4` fallback for `Fluids.WATER`).
+- **Separated transparency (`0%–100%`)**: Split the single opacity slider into `List opacity` (ingredient list + left bookmarks) and `Viewer opacity` (recipe popup, settings popup, project screen, project HUD). At `0%`, no backdrop, shadow, or accent bar is drawn. Removed the redundant `Browser background` toggle.
+- **Inline fluids**: Fluids now appear directly inside the unified ingredient list with their fluid textures and sorted alongside their buckets in Creative tab sort. Removed the separate water-drop toggle button; fluid hiding, grouping, bookmarking (`fluid:<id>`), and recipe lookups stay isolated from buckets.
+- **Left-side bookmarks**: Moved bookmarks to a dedicated panel flush to the left edge of the screen, sharing `List opacity` and Scroll/Pages navigation, respecting JEI left exclusion zones, and staying clear of an open vanilla Recipe Book.
+- **Scroll / Pages toggle**: Added a navigation mode switch. When `Pages` is on, `< 1 / N >` controls appear at the top of the list (and bookmarks when multi-page) and at the bottom of the recipe viewer, with mouse wheel tied to flipping pages. Fixed recipe pagination so trailing card gap is not counted after the last card on a page (fits 2 crafting cards per page at GUI scale 2).
+- **Vertical mod chapter rail**: Sticky `-90°` rotated mod display names reading bottom-to-top along the left edge of the ingredient grid, with divider ticks, truncation for short bands, interleaved fallback, and full-name hover tooltips.
+- **Cleaner layout & header**: Removed the total item count at the top of the list and removed outer/excess padding when maxed out so the panel sits flush edge-to-edge.
+- **3-tab Settings popup**: Reorganized settings into `Browser`, `Look`, and `Tools` tabs with consistent pill toggles, no scrolling needed at GUI scale 2, and `Grid columns` / `Grid rows` hidden unless `Custom grid size` is on.
+- **All 14 keybinds registered & resettable**: Added `bookmark` (`A`), `focus_search` (`/`), `recipe_back` (`Backspace`), `recipe_forward` (`Right`), `toggle_browser` (`Ctrl+O`), `prev_page` (`Page Up`), `next_page` (`Page Down`), `toggle_cheat` (unbound), and `toggle_edit` (unbound) alongside the existing 5, with modifier-aware matching and the `key.category.bei.main` translation for Minecraft 26.x.
+- **Recipe popup passthrough**: While the recipe popup is open, scrolling over the list/bookmarks scrolls them instead of the popup, and hovering items outside the popup lets `R` / `U` / `A` (and other item hotkeys) fall through to `BrowserPanel`.
+
 ## 2026.12.4, all builds
 
 - Fixed: the game froze when you rejoined a world. After the first join, BEI built its information pages for JEI plugins while the server's recipes arrived, and each page waited up to 10 seconds for the render thread while the render thread waited for BEI. A page no longer waits for the render thread: it estimates its height and wraps its text when it is drawn.

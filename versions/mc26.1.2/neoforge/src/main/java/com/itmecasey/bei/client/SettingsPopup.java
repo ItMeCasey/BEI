@@ -1,6 +1,9 @@
 package com.itmecasey.bei.client;
 
 import com.itmecasey.bei.BeiConfig;
+import org.lwjgl.glfw.GLFW;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -9,32 +12,55 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
- * The gear popup: BEI's settings as switches and checkboxes, a backdrop opacity slider, steppers
- * for a custom ingredient grid and a corner picker, applied as soon as they change. Drag the
- * title bar to move it.
+ * The gear popup: three calm tabs (Browser, Look, Tools) with consistent pill toggles, separate
+ * opacity sliders for the list and viewers, and grid steppers revealed only when Custom grid is on.
+ * Drag the title bar to move it.
  */
 public final class SettingsPopup {
-    private static final int ROW = 17;
-    private static final int PW = 230;
+    private static final int PW = 224;
+    private static final int HEADER_H = 22;
+    private static final int TAB_Y_OFF = 24;
+    private static final int TAB_H = 16;
+    private static final int BODY_Y_OFF = 44;
+    private static final int ROW = 18;
     private static final int SLIDER_W = 80;
 
-    private static final String[] KEYS = {"browser", "tray", "hud", "corner", "ender", "opacity", "browser_bg", "card_bg", "slot_bg",
-            "custom", "columns", "rows", "theme", "cheat_target", "variants", "sort", "edit_mode", "open_project"};
-    private static final int ROWS = KEYS.length;
-    private static final int OPACITY = 5;
-    private static final int COLUMNS = 10;
-    private static final int GRID_ROWS = 11;
-    private static final int THEME = 12;
-    private static final int CHEAT = 13;
-    private static final int SORT = 15;
-    private static final int EDIT = 16;
+    private static final String[] TAB_KEYS = {"browser", "look", "tools"};
+
+    private enum Row {
+        BROWSER("browser"),
+        NAVIGATION("navigation"),
+        SORT("sort"),
+        VARIANTS("variants"),
+        TRAY("tray"),
+        CUSTOM("custom"),
+        COLUMNS("columns"),
+        GRID_ROWS("rows"),
+        THEME("theme"),
+        LIST_OPACITY("list_opacity"),
+        VIEWER_OPACITY("viewer_opacity"),
+        CARD_BG("card_bg"),
+        SLOT_BG("slot_bg"),
+        HUD("hud"),
+        CORNER("corner"),
+        ENDER("ender"),
+        CHEAT("cheat_target"),
+        EDIT("edit_mode"),
+        OPEN_PROJECT("open_project");
+
+        final String key;
+
+        Row(String key) {
+            this.key = key;
+        }
+    }
 
     private static final WindowPos POS = new WindowPos("settings");
     private static boolean open;
-    private static boolean sliding;
+    private static int activeTab;
+    private static Row slidingRow;
     private static int ph;
 
     private SettingsPopup() {
@@ -50,59 +76,102 @@ public final class SettingsPopup {
     }
 
     public static void close() {
-        if (sliding) {
+        if (slidingRow != null) {
             BeiConfig.save();
         }
         open = false;
-        sliding = false;
+        slidingRow = null;
     }
 
-    /** Which rows draw a checkbox (the rest are switches, sliders or steppers). */
-    private static boolean isCheckbox(int row) {
-        return row >= 6 && row <= 9;
+    /** Switches to the given tab (0 = Browser, 1 = Look, 2 = Tools). */
+    public static void selectTab(int tab) {
+        activeTab = Math.max(0, Math.min(TAB_KEYS.length - 1, tab));
+        slidingRow = null;
     }
 
-    private static boolean value(int row) {
+    private static List<Row> visibleRows() {
+        List<Row> list = new ArrayList<>();
+        switch (activeTab) {
+            case 0 -> {
+                list.add(Row.BROWSER);
+                list.add(Row.NAVIGATION);
+                list.add(Row.SORT);
+                list.add(Row.VARIANTS);
+                list.add(Row.TRAY);
+                list.add(Row.CUSTOM);
+                if (BeiConfig.customGrid()) {
+                    list.add(Row.COLUMNS);
+                    list.add(Row.GRID_ROWS);
+                }
+            }
+            case 1 -> {
+                list.add(Row.THEME);
+                list.add(Row.LIST_OPACITY);
+                list.add(Row.VIEWER_OPACITY);
+                list.add(Row.CARD_BG);
+                list.add(Row.SLOT_BG);
+            }
+            default -> {
+                list.add(Row.HUD);
+                list.add(Row.CORNER);
+                list.add(Row.ENDER);
+                list.add(Row.CHEAT);
+                list.add(Row.EDIT);
+                list.add(Row.OPEN_PROJECT);
+            }
+        }
+        return list;
+    }
+
+    private static boolean isSlider(Row row) {
+        return row == Row.LIST_OPACITY || row == Row.VIEWER_OPACITY;
+    }
+
+    private static boolean value(Row row) {
         return switch (row) {
-            case 0 -> BeiConfig.showBrowser();
-            case 1 -> BeiConfig.tagTray();
-            case 2 -> BeiConfig.hudVisible();
-            case 4 -> BeiConfig.countEnderChest();
-            case 6 -> BeiConfig.browserBackground();
-            case 7 -> BeiConfig.cardBackground();
-            case 8 -> BeiConfig.slotBackground();
-            case 9 -> BeiConfig.customGrid();
-            case 14 -> BeiConfig.itemVariants();
+            case BROWSER -> BeiConfig.showBrowser();
+            case TRAY -> BeiConfig.tagTray();
+            case HUD -> BeiConfig.hudVisible();
+            case ENDER -> BeiConfig.countEnderChest();
+            case CARD_BG -> BeiConfig.cardBackground();
+            case SLOT_BG -> BeiConfig.slotBackground();
+            case CUSTOM -> BeiConfig.customGrid();
+            case VARIANTS -> BeiConfig.itemVariants();
             case EDIT -> EditMode.on();
             default -> false;
         };
     }
 
-    private static void flip(int row) {
+    private static void flip(Row row) {
         switch (row) {
-            case 0 -> BeiConfig.setShowBrowser(!BeiConfig.showBrowser());
-            case 1 -> BeiConfig.setTagTray(!BeiConfig.tagTray());
-            case 2 -> BeiConfig.setHudVisible(!BeiConfig.hudVisible());
-            case 3 -> {
+            case BROWSER -> BeiConfig.setShowBrowser(!BeiConfig.showBrowser());
+            case TRAY -> BeiConfig.setTagTray(!BeiConfig.tagTray());
+            case HUD -> BeiConfig.setHudVisible(!BeiConfig.hudVisible());
+            case CORNER -> {
                 BeiConfig.Corner[] all = BeiConfig.Corner.values();
                 BeiConfig.setHudCorner(all[(BeiConfig.hudCorner().ordinal() + 1) % all.length]);
             }
-            case 4 -> BeiConfig.setCountEnderChest(!BeiConfig.countEnderChest());
-            case 6 -> BeiConfig.setBrowserBackground(!BeiConfig.browserBackground());
-            case 7 -> BeiConfig.setCardBackground(!BeiConfig.cardBackground());
-            case 8 -> BeiConfig.setSlotBackground(!BeiConfig.slotBackground());
-            case 9 -> BeiConfig.setCustomGrid(!BeiConfig.customGrid());
-            case 12 -> BeiConfig.setTheme(Themes.next());
-            case 13 -> BeiConfig.setCheatTarget(BeiConfig.cheatTarget() == BeiConfig.CheatTarget.CURSOR
+            case ENDER -> BeiConfig.setCountEnderChest(!BeiConfig.countEnderChest());
+            case CARD_BG -> BeiConfig.setCardBackground(!BeiConfig.cardBackground());
+            case SLOT_BG -> BeiConfig.setSlotBackground(!BeiConfig.slotBackground());
+            case CUSTOM -> BeiConfig.setCustomGrid(!BeiConfig.customGrid());
+            case NAVIGATION -> {
+                boolean next = !BeiConfig.usePages();
+                BeiConfig.setUsePages(next);
+                BrowserPanel.onNavigationModeChanged(next);
+                BookmarkPanel.onNavigationModeChanged(next);
+            }
+            case THEME -> BeiConfig.setTheme(Themes.next());
+            case CHEAT -> BeiConfig.setCheatTarget(BeiConfig.cheatTarget() == BeiConfig.CheatTarget.CURSOR
                     ? BeiConfig.CheatTarget.INVENTORY : BeiConfig.CheatTarget.CURSOR);
-            case 14 -> {
+            case VARIANTS -> {
                 BeiConfig.setItemVariants(!BeiConfig.itemVariants());
                 com.itmecasey.bei.index.ItemIndex.rebuild();
                 BrowserPanel.invalidate();
             }
             case SORT -> BrowserPanel.cycleSortOrder();
             case EDIT -> EditMode.toggle();
-            case 17 -> {
+            case OPEN_PROJECT -> {
                 close();
                 Minecraft.getInstance().setScreen(new ProjectScreen(Minecraft.getInstance().screen));
             }
@@ -111,20 +180,30 @@ public final class SettingsPopup {
         }
     }
 
-    private static int rowY(int row) {
-        return POS.y() + 28 + row * ROW;
+    private static int rowY(int index) {
+        return POS.y() + BODY_Y_OFF + index * ROW;
+    }
+
+    private static int rightEdge(int px) {
+        return px + PW - 12;
     }
 
     private static int stepX(int px, boolean plus) {
-        return plus ? px + PW - 8 - 13 : px + PW - 8 - 13 - 30 - 13;
+        int r = rightEdge(px);
+        return plus ? r - 13 : r - 13 - 28 - 13;
     }
 
     private static int sliderX(int px) {
-        return px + PW - 12 - SLIDER_W;
+        return rightEdge(px) - SLIDER_W;
     }
 
-    private static void setOpacityFrom(double mouseX, int px) {
-        BeiConfig.setOpacity(0.3 + 0.7 * (mouseX - sliderX(px)) / SLIDER_W);
+    private static void setOpacityFrom(Row row, double mouseX, int px) {
+        double fraction = Math.max(0.0, Math.min(1.0, (mouseX - sliderX(px)) / SLIDER_W));
+        if (row == Row.LIST_OPACITY) {
+            BeiConfig.setListOpacity(fraction);
+        } else if (row == Row.VIEWER_OPACITY) {
+            BeiConfig.setViewerOpacity(fraction);
+        }
     }
 
     public static void render(GuiGraphicsExtractor g, int screenW, int screenH, int mx, int my) {
@@ -132,23 +211,27 @@ public final class SettingsPopup {
             return;
         }
         Font font = Minecraft.getInstance().font;
-        ph = 28 + ROWS * ROW + 4;
+        List<Row> rows = visibleRows();
+        ph = BODY_Y_OFF + rows.size() * ROW + 6;
         POS.update(mx, my, screenW, screenH, PW, ph);
         int px = POS.x();
         int py = POS.y();
-        if (sliding) {
+        if (slidingRow != null) {
             if (Ui.leftDown()) {
-                setOpacityFrom(mx, px);
+                setOpacityFrom(slidingRow, mx, px);
             } else {
-                sliding = false;
+                slidingRow = null;
                 BeiConfig.save();
             }
         }
         g.nextStratum();
         Ui.panel(g, px, py, PW, ph);
+        if (BeiConfig.viewerOpacity() < 0.25) {
+            g.outline(px, py, PW, ph, Ui.border());
+        }
         String tip = null;
         Ui.gear(g, px + 7, py + 6, Ui.accent());
-        g.text(font, I18n.get("bei.settings.title"), px + 25, py + 9, Ui.text(), Ui.shadow());
+        g.text(font, I18n.get("bei.settings.title"), px + 24, py + 8, Ui.text(), Ui.shadow());
         boolean overClose = Ui.in(mx, my, px + PW - 18, py + 5, 12, 12);
         Ui.round(g, px + PW - 18, py + 5, 12, 12, overClose ? Ui.bad() : Ui.card());
         g.text(font, "×", px + PW - 15, py + 7, Ui.text(), false);
@@ -156,50 +239,74 @@ public final class SettingsPopup {
             tip = "bei.tip.close";
         }
 
-        for (int row = 0; row < ROWS; row++) {
-            int y = rowY(row);
-            boolean gridRow = row == COLUMNS || row == GRID_ROWS;
-            boolean enabled = !gridRow || BeiConfig.customGrid();
+        // Tabs: Browser | Look | Tools
+        int tabAreaW = PW - 12;
+        int tabW = tabAreaW / TAB_KEYS.length;
+        int tabY = py + TAB_Y_OFF;
+        for (int i = 0; i < TAB_KEYS.length; i++) {
+            int tx = px + 6 + i * tabW;
+            int w = (i == TAB_KEYS.length - 1) ? (px + PW - 6 - tx) : tabW - 2;
+            boolean active = i == activeTab;
+            boolean over = Ui.in(mx, my, tx, tabY, w, TAB_H);
+            Ui.round(g, tx, tabY, w, TAB_H, active ? Ui.cardHover() : over ? Ui.cardHover() : Ui.card());
+            if (active) {
+                g.fill(tx, tabY + TAB_H - 2, tx + w, tabY + TAB_H, Ui.accent());
+            }
+            String label = I18n.get("bei.settings.tab." + TAB_KEYS[i]);
+            g.text(font, label, tx + (w - font.width(label)) / 2, tabY + 4, active ? Ui.text() : Ui.dim(), false);
+        }
+
+        int rEdge = rightEdge(px);
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            int y = rowY(i);
             boolean hover = Ui.in(mx, my, px + 6, y, PW - 12, ROW - 2);
-            Ui.round(g, px + 6, y, PW - 12, ROW - 2, hover && enabled ? Ui.cardHover() : Ui.card());
-            g.text(font, I18n.get("bei.settings." + KEYS[row]), px + 12, y + 4, enabled ? Ui.text() : Ui.dim(), false);
-            if (row == THEME) {
-                String name = Themes.current().name();
-                g.text(font, name, px + PW - 12 - font.width(name), y + 4, Ui.accent(), false);
-            } else if (row == CHEAT) {
-                String target = I18n.get("bei.cheat." + BeiConfig.cheatTarget().name().toLowerCase(Locale.ROOT));
-                g.text(font, target, px + PW - 12 - font.width(target), y + 4, Ui.accent(), false);
-            } else if (row == SORT) {
-                String order = I18n.get("bei.sort." + BrowserPanel.sortOrder().key());
-                g.text(font, order, px + PW - 12 - font.width(order), y + 4, Ui.accent(), false);
-            } else if (row == 3) {
-                String corner = I18n.get("bei.settings.corner." + BeiConfig.hudCorner().name().toLowerCase(Locale.ROOT));
-                g.text(font, corner, px + PW - 12 - font.width(corner), y + 4, Ui.accent(), false);
-            } else if (row == OPACITY) {
-                int sx = sliderX(px);
-                double fraction = (BeiConfig.opacity() - 0.3) / 0.7;
-                Ui.round(g, sx, y + 6, SLIDER_W, 2, Ui.field());
-                Ui.round(g, sx, y + 6, (int) (SLIDER_W * fraction), 2, Ui.accent());
-                Ui.round(g, sx + (int) (SLIDER_W * fraction) - 2, y + 2, 4, 10, Ui.text());
-                String percent = Math.round(BeiConfig.opacity() * 100) + "%";
-                g.text(font, percent, sx - 6 - font.width(percent), y + 4, Ui.dim(), false);
-            } else if (gridRow) {
-                int value = row == COLUMNS ? BeiConfig.ingredientColumns() : BeiConfig.ingredientRows();
-                int minusX = stepX(px, false);
-                int plusX = stepX(px, true);
-                Ui.button(g, font, minusX, y + 1, 13, 13, "-", enabled && Ui.in(mx, my, minusX, y + 1, 13, 13), false);
-                Ui.button(g, font, plusX, y + 1, 13, 13, "+", enabled && Ui.in(mx, my, plusX, y + 1, 13, 13), false);
-                String text = Integer.toString(value);
-                g.text(font, text, minusX + 13 + (30 - font.width(text)) / 2, y + 4, enabled ? Ui.accent() : Ui.dim(), false);
-            } else if (row == ROWS - 1) {
-                g.text(font, "›", px + PW - 18, y + 4, Ui.dim(), false);
-            } else if (isCheckbox(row)) {
-                Ui.checkbox(g, px + PW - 12 - 11, y + 2, value(row));
-            } else {
-                Ui.toggle(g, px + PW - 12 - 24, y + 1, value(row));
+            Ui.round(g, px + 6, y, PW - 12, ROW - 2, hover ? Ui.cardHover() : Ui.card());
+            g.text(font, I18n.get("bei.settings." + row.key), px + 12, y + 4, Ui.text(), false);
+            switch (row) {
+                case THEME -> {
+                    String name = Themes.current().name();
+                    g.text(font, name, rEdge - font.width(name), y + 4, Ui.accent(), false);
+                }
+                case NAVIGATION -> {
+                    String mode = I18n.get(BeiConfig.usePages() ? "bei.nav.pages" : "bei.nav.scroll");
+                    g.text(font, mode, rEdge - font.width(mode), y + 4, Ui.accent(), false);
+                }
+                case CHEAT -> {
+                    String target = I18n.get("bei.cheat." + BeiConfig.cheatTarget().name().toLowerCase(Locale.ROOT));
+                    g.text(font, target, rEdge - font.width(target), y + 4, Ui.accent(), false);
+                }
+                case SORT -> {
+                    String order = I18n.get("bei.sort." + BrowserPanel.sortOrder().key());
+                    g.text(font, order, rEdge - font.width(order), y + 4, Ui.accent(), false);
+                }
+                case CORNER -> {
+                    String corner = I18n.get("bei.settings.corner." + BeiConfig.hudCorner().name().toLowerCase(Locale.ROOT));
+                    g.text(font, corner, rEdge - font.width(corner), y + 4, Ui.accent(), false);
+                }
+                case LIST_OPACITY, VIEWER_OPACITY -> {
+                    int sx = sliderX(px);
+                    double fraction = row == Row.LIST_OPACITY ? BeiConfig.listOpacity() : BeiConfig.viewerOpacity();
+                    Ui.round(g, sx, y + 7, SLIDER_W, 2, Ui.field());
+                    Ui.round(g, sx, y + 7, (int) (SLIDER_W * fraction), 2, Ui.accent());
+                    Ui.round(g, sx + (int) (SLIDER_W * fraction) - 2, y + 3, 4, 10, Ui.text());
+                    String percent = Math.round(fraction * 100) + "%";
+                    g.text(font, percent, sx - 6 - font.width(percent), y + 4, Ui.dim(), false);
+                }
+                case COLUMNS, GRID_ROWS -> {
+                    int value = row == Row.COLUMNS ? BeiConfig.ingredientColumns() : BeiConfig.ingredientRows();
+                    int minusX = stepX(px, false);
+                    int plusX = stepX(px, true);
+                    Ui.button(g, font, minusX, y + 1, 13, 14, "-", Ui.in(mx, my, minusX, y + 1, 13, 14), false);
+                    Ui.button(g, font, plusX, y + 1, 13, 14, "+", Ui.in(mx, my, plusX, y + 1, 13, 14), false);
+                    String text = Integer.toString(value);
+                    g.text(font, text, minusX + 13 + (28 - font.width(text)) / 2, y + 4, Ui.accent(), false);
+                }
+                case OPEN_PROJECT -> g.text(font, "›", rEdge - 6, y + 4, Ui.dim(), false);
+                default -> Ui.toggle(g, rEdge - 24, y + 2, value(row));
             }
         }
-        if (tip != null && !sliding) {
+        if (tip != null && slidingRow == null) {
             Ui.tip(g, font, Component.translatable(tip), mx, my);
         }
     }
@@ -216,22 +323,31 @@ public final class SettingsPopup {
             close();
             return true;
         }
-        if (Ui.in(mx, my, px, py, PW - 24, 22)) {
+        if (Ui.in(mx, my, px, py, PW - 24, HEADER_H)) {
             POS.startDrag(mx, my);
             return true;
         }
-        for (int row = 0; row < ROWS; row++) {
-            int y = rowY(row);
+        int tabY = py + TAB_Y_OFF;
+        if (my >= tabY && my < tabY + TAB_H && mx >= px + 6 && mx < px + PW - 6) {
+            int tabW = (PW - 12) / TAB_KEYS.length;
+            int picked = (int) ((mx - (px + 6)) / tabW);
+            selectTab(picked);
+            return true;
+        }
+        List<Row> rows = visibleRows();
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            int y = rowY(i);
             if (!Ui.in(mx, my, px + 6, y, PW - 12, ROW - 2)) {
                 continue;
             }
-            if (row == OPACITY) {
-                sliding = true;
-                setOpacityFrom(mx, px);
-            } else if (row == COLUMNS || row == GRID_ROWS) {
-                int delta = Ui.in(mx, my, stepX(px, true), y + 1, 13, 13) ? 1 : Ui.in(mx, my, stepX(px, false), y + 1, 13, 13) ? -1 : 0;
-                if (delta != 0 && BeiConfig.customGrid()) {
-                    if (row == COLUMNS) {
+            if (isSlider(row)) {
+                slidingRow = row;
+                setOpacityFrom(row, mx, px);
+            } else if (row == Row.COLUMNS || row == Row.GRID_ROWS) {
+                int delta = Ui.in(mx, my, stepX(px, true), y + 1, 13, 14) ? 1 : Ui.in(mx, my, stepX(px, false), y + 1, 13, 14) ? -1 : 0;
+                if (delta != 0) {
+                    if (row == Row.COLUMNS) {
                         BeiConfig.setIngredientColumns(BeiConfig.ingredientColumns() + delta);
                     } else {
                         BeiConfig.setIngredientRows(BeiConfig.ingredientRows() + delta);
@@ -243,6 +359,10 @@ public final class SettingsPopup {
             break;
         }
         return true;
+    }
+
+    public static boolean mouseScrolled(double deltaY) {
+        return open;
     }
 
     public static boolean keyPressed(KeyEvent event) {

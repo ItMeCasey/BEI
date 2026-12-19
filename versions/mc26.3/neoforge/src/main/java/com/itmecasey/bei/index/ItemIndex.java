@@ -208,9 +208,16 @@ public final class ItemIndex {
         }
         if (mine == generation.get()) {
             FluidIndex.rebuild();
+            for (ItemEntry fluidEntry : FluidIndex.entries()) {
+                if (fluidEntry.item != null && fluidEntry.item != Items.AIR && fluidEntry.item != Items.BUCKET) {
+                    fluidEntry.tabOrder = tabOrder.getOrDefault(fluidEntry.item, Integer.MAX_VALUE);
+                    fluidEntry.tabsLower = tabNames.getOrDefault(fluidEntry.item, "");
+                }
+                built.add(fluidEntry);
+            }
             entries = List.copyOf(built);
             ready = true;
-            Bei.LOGGER.info("Indexed {} items in {} ms", built.size(), (System.nanoTime() - start) / 1_000_000);
+            Bei.LOGGER.info("Indexed {} items (including {} fluids) in {} ms", built.size(), FluidIndex.entries().size(), (System.nanoTime() - start) / 1_000_000);
         }
     }
 
@@ -229,6 +236,9 @@ public final class ItemIndex {
         Item.TooltipContext context = Item.TooltipContext.of(game.level);
         while (tooltipCursor < all.size() && System.nanoTime() < end) {
             ItemEntry entry = all.get(tooltipCursor++);
+            if (entry.fluid) {
+                continue;
+            }
             StringBuilder text = new StringBuilder();
             try {
                 entry.stack.getTooltipLines(context, game.player, TooltipFlag.NORMAL)

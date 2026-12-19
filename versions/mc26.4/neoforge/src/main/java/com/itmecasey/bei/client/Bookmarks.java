@@ -1,5 +1,7 @@
 package com.itmecasey.bei.client;
 
+import com.itmecasey.bei.api.FluidStacks;
+import com.itmecasey.bei.index.FluidIndex;
 import com.itmecasey.bei.index.ItemEntry;
 import com.itmecasey.bei.index.ItemIndex;
 import com.itmecasey.bei.index.RecipeIndex;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.material.Fluid;
 
 /** Items the player bookmarked (key A on an item), shown as a strip under the item grid and saved per profile. */
 public final class Bookmarks {
@@ -78,6 +81,10 @@ public final class Bookmarks {
      * however its data was put together.
      */
     public static synchronized String keyOf(ItemStack stack) {
+        Fluid fluid = FluidStacks.fluidOf(stack);
+        if (fluid != null) {
+            return "fluid:" + BuiltInRegistries.FLUID.getKey(fluid);
+        }
         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         if (!RecipeIndex.isVariant(stack) || !ready()) {
             return id;
@@ -105,6 +112,28 @@ public final class Bookmarks {
         if (source != shownFrom || ready != shownReady || !keys.equals(shownKeys)) {
             List<ItemEntry> out = new ArrayList<>();
             for (String key : keys) {
+                if (key.startsWith("fluid:")) {
+                    String fluidId = key.substring(6);
+                    ItemEntry foundFluid = null;
+                    for (ItemEntry entry : source) {
+                        if (entry.fluid && entry.id.equals(fluidId)) {
+                            foundFluid = entry;
+                            break;
+                        }
+                    }
+                    if (foundFluid == null) {
+                        for (ItemEntry entry : FluidIndex.entries()) {
+                            if (entry.id.equals(fluidId)) {
+                                foundFluid = entry;
+                                break;
+                            }
+                        }
+                    }
+                    if (foundFluid != null) {
+                        out.add(foundFluid);
+                    }
+                    continue;
+                }
                 int hash = key.indexOf('#');
                 ItemStack wanted = hash < 0 ? null : (ready ? stackOf(key) : null);
                 String id = hash < 0 ? key : key.substring(0, hash);
@@ -112,7 +141,7 @@ public final class Bookmarks {
                 ItemEntry plain = null;
                 ItemEntry any = null;
                 for (ItemEntry entry : source) {
-                    if (!entry.id.equals(id)) {
+                    if (entry.fluid || !entry.id.equals(id)) {
                         continue;
                     }
                     if (wanted != null && ItemStack.isSameItemSameComponents(entry.stack, wanted)) {

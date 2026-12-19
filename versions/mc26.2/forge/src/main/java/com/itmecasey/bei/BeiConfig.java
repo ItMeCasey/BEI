@@ -40,15 +40,18 @@ public final class BeiConfig {
     private static final ForgeConfigSpec.ConfigValue<String> THEME = BUILDER
             .comment("Color theme: bei:dark, bei:light, or the id of a datapack theme such as mypack:neon.")
             .define("theme", "bei:dark");
-    private static final ForgeConfigSpec.DoubleValue OPACITY = BUILDER
-            .comment("How solid the backdrop of BEI's panels and popups is, from 0.3 (faint) to 1.")
-            .defineInRange("opacity", 0.95, 0.3, 1.0);
+    private static final ForgeConfigSpec.DoubleValue LIST_OPACITY = BUILDER
+            .comment("How solid the backdrop of the item browser and bookmarks panels is, from 0 (clear) to 1.")
+            .defineInRange("listOpacity", 0.95, 0.0, 1.0);
+    private static final ForgeConfigSpec.DoubleValue VIEWER_OPACITY = BUILDER
+            .comment("How solid the backdrop of viewers and popups (recipes, settings, project) is, from 0 (clear) to 1.")
+            .defineInRange("viewerOpacity", 0.95, 0.0, 1.0);
+    private static final ForgeConfigSpec.BooleanValue USE_PAGES = BUILDER
+            .comment("Use page buttons and page scrolling instead of continuous scrolling.")
+            .define("usePages", false);
     private static final ForgeConfigSpec.BooleanValue SLOT_BACKGROUND = BUILDER
             .comment("Draw a dark box behind each item slot in the recipe popup.")
             .define("slotBackground", true);
-    private static final ForgeConfigSpec.BooleanValue BROWSER_BACKGROUND = BUILDER
-            .comment("Draw a backdrop behind the item browser panel.")
-            .define("browserBackground", true);
     private static final ForgeConfigSpec.BooleanValue CARD_BACKGROUND = BUILDER
             .comment("Draw a panel behind each recipe in the recipe popup.")
             .define("cardBackground", true);
@@ -151,15 +154,34 @@ public final class BeiConfig {
         set(THEME, id);
     }
 
-    public static double opacity() {
-        return SPEC.isLoaded() ? OPACITY.get() : 0.95;
+    public static double listOpacity() {
+        return SPEC.isLoaded() ? LIST_OPACITY.get() : 0.95;
     }
 
-    /** Sets the opacity without writing the file, so a slider can call it every frame; call {@link #save} after. */
-    public static void setOpacity(double value) {
+    /** Sets the list opacity without writing the file, so a slider can call it every frame; call {@link #save} after. */
+    public static void setListOpacity(double value) {
         if (SPEC.isLoaded()) {
-            OPACITY.set(Math.max(0.3, Math.min(1.0, value)));
+            LIST_OPACITY.set(Math.max(0.0, Math.min(1.0, value)));
         }
+    }
+
+    public static double viewerOpacity() {
+        return SPEC.isLoaded() ? VIEWER_OPACITY.get() : 0.95;
+    }
+
+    /** Sets the viewer opacity without writing the file, so a slider can call it every frame; call {@link #save} after. */
+    public static void setViewerOpacity(double value) {
+        if (SPEC.isLoaded()) {
+            VIEWER_OPACITY.set(Math.max(0.0, Math.min(1.0, value)));
+        }
+    }
+
+    public static boolean usePages() {
+        return SPEC.isLoaded() && USE_PAGES.get();
+    }
+
+    public static void setUsePages(boolean value) {
+        set(USE_PAGES, value);
     }
 
     public static void save() {
@@ -174,14 +196,6 @@ public final class BeiConfig {
 
     public static void setSlotBackground(boolean value) {
         set(SLOT_BACKGROUND, value);
-    }
-
-    public static boolean browserBackground() {
-        return !SPEC.isLoaded() || BROWSER_BACKGROUND.get();
-    }
-
-    public static void setBrowserBackground(boolean value) {
-        set(BROWSER_BACKGROUND, value);
     }
 
     public static boolean cardBackground() {

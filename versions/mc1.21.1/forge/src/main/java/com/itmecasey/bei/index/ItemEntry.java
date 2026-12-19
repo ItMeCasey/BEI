@@ -14,6 +14,8 @@ public final class ItemEntry {
     public final Set<String> tags;
     /** A variant of an item (a potion, an enchanted book) rather than the item's plain stack. */
     public final boolean variant;
+    /** Whether this entry stands for a fluid rather than an item. */
+    public final boolean fluid;
     /** Lowercase tooltip text; null until the background pass reaches this item. */
     public volatile String tooltipLower;
     /** Lowercase names of the creative tabs that list the item, for {@code %tab} searches. */
@@ -24,11 +26,16 @@ public final class ItemEntry {
     public volatile String colorsLower = "";
 
     public ItemEntry(Item item, ItemStack stack, String id, String mod, String nameLower, Set<String> tags) {
-        this(item, stack, id, mod, nameLower, tags, false);
+        this(item, stack, id, mod, nameLower, tags, false, false);
     }
 
     public ItemEntry(Item item, ItemStack stack, String id, String mod, String nameLower, Set<String> tags, boolean variant) {
+        this(item, stack, id, mod, nameLower, tags, variant, false);
+    }
+
+    public ItemEntry(Item item, ItemStack stack, String id, String mod, String nameLower, Set<String> tags, boolean variant, boolean fluid) {
         this.variant = variant;
+        this.fluid = fluid;
         this.item = item;
         this.stack = stack;
         this.id = id;

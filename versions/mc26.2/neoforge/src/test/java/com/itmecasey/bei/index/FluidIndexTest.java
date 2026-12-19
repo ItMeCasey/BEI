@@ -35,6 +35,7 @@ class FluidIndexTest {
     @Test
     void fluidEntriesAreVariantsWithTheirTooltipAlreadyRead() {
         assertTrue(water.variant);
+        assertTrue(water.fluid);
         assertFalse(Search.parse("$bucket").test(water));
     }
 }

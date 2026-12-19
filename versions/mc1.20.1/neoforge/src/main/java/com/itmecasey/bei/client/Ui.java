@@ -40,27 +40,43 @@ public final class Ui {
         return 0xFF000000 | rgb;
     }
 
-    /** A color with its alpha scaled by the opacity setting, so inner boxes fade with the backdrop. */
-    private static int faded(int rgb, float floor) {
-        float opacity = Math.max(floor, (float) BeiConfig.opacity());
+    /** A color with its alpha scaled by the given opacity, so inner boxes fade with the backdrop. */
+    private static int faded(int rgb, float floor, double alpha) {
+        float opacity = Math.max(floor, (float) alpha);
         return (Math.round(255 * opacity) << 24) | rgb;
     }
 
-    /** The backdrop color, with the player's opacity setting as its alpha. */
+    /** The backdrop color, with the viewer opacity setting as its alpha. */
     public static int bg() {
-        return faded(theme().bg(), 0F);
+        return bg(BeiConfig.viewerOpacity());
+    }
+
+    public static int bg(double opacity) {
+        return faded(theme().bg(), 0F, opacity);
     }
 
     public static int card() {
-        return faded(theme().card(), 0F);
+        return card(BeiConfig.viewerOpacity());
+    }
+
+    public static int card(double opacity) {
+        return faded(theme().card(), 0F, opacity);
     }
 
     public static int cardHover() {
-        return faded(theme().cardHover(), 0F);
+        return cardHover(BeiConfig.viewerOpacity());
+    }
+
+    public static int cardHover(double opacity) {
+        return faded(theme().cardHover(), 0F, opacity);
     }
 
     public static int field() {
-        return faded(theme().field(), 0F);
+        return field(BeiConfig.viewerOpacity());
+    }
+
+    public static int field(double opacity) {
+        return faded(theme().field(), 0F, opacity);
     }
 
     public static int accent() {
@@ -74,7 +90,7 @@ public final class Ui {
 
     /** A tooltip frame: backdrop and outline, with the corners drawn twice as thick when asked. */
     public static void tipFrame(Draw g, int x, int y, int w, int h, int border, boolean doubleCorners) {
-        round(g, x, y, w, h, faded(theme().tooltip(), 0.9F));
+        round(g, x, y, w, h, faded(theme().tooltip(), 0.9F, BeiConfig.viewerOpacity()));
         g.outline(x, y, w, h, border);
         if (doubleCorners) {
             // A second line just outside each corner, so the corner is two pixels thick.
@@ -177,9 +193,19 @@ public final class Ui {
 
     /** A square-cornered panel with a thin accent line along its top edge. */
     public static void panel(Draw g, int x, int y, int w, int h) {
-        round(g, x - 1, y - 1, w + 2, h + 2, light() ? 0x40000000 : 0x60000000);
-        round(g, x, y, w, h, bg());
-        g.fill(x, y, x + w, y + 1, accent());
+        panel(g, x, y, w, h, BeiConfig.viewerOpacity());
+    }
+
+    /** A square-cornered panel drawn with an explicit opacity (0 draws nothing). */
+    public static void panel(Draw g, int x, int y, int w, int h, double opacity) {
+        if (opacity <= 0.001) {
+            return;
+        }
+        int shadowAlpha = Math.round((light() ? 0x40 : 0x60) * (float) opacity);
+        int accentAlpha = Math.round(255 * (float) opacity);
+        round(g, x - 1, y - 1, w + 2, h + 2, shadowAlpha << 24);
+        round(g, x, y, w, h, bg(opacity));
+        g.fill(x, y, x + w, y + 1, (accentAlpha << 24) | theme().accent());
     }
 
     /** A flat button; the caller handles clicks with {@link #in}. */
@@ -309,13 +335,24 @@ public final class Ui {
         return extras;
     }
 
-    private static String modName(ItemStack stack) {
-        String namespace = BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace();
-        if (namespace.equals("minecraft")) {
-            return "Minecraft";
+    private static final java.util.Map<String, String> MOD_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Display name of a mod id, cached so the chapter rail never allocates or queries ModList repeatedly. */
+    public static String modDisplayName(String namespace) {
+        if (namespace == null || namespace.isEmpty()) {
+            return "";
         }
-        return ModList.get().getModContainerById(namespace).map(container -> container.getModInfo().getDisplayName())
-                .orElse(namespace.substring(0, 1).toUpperCase(Locale.ROOT) + namespace.substring(1));
+        return MOD_NAMES.computeIfAbsent(namespace, ns -> {
+            if (ns.equals("minecraft")) {
+                return "Minecraft";
+            }
+            return ModList.get().getModContainerById(ns).map(container -> container.getModInfo().getDisplayName())
+                    .orElse(ns.substring(0, 1).toUpperCase(Locale.ROOT) + ns.substring(1));
+        });
+    }
+
+    private static String modName(ItemStack stack) {
+        return modDisplayName(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace());
     }
 
     /**
@@ -352,7 +389,7 @@ public final class Ui {
         }
         y = Math.max(4, Math.min(y, g.guiHeight() - height - 8));
         g.nextStratum();
-        round(g, x - 4, y - 4, width + 8, height + 8, faded(theme().tooltip(), 0.9F));
+        round(g, x - 4, y - 4, width + 8, height + 8, faded(theme().tooltip(), 0.9F, BeiConfig.viewerOpacity()));
         g.outline(x - 4, y - 4, width + 8, height + 8, borderColor);
         int textY = y;
         if (icon != null) {

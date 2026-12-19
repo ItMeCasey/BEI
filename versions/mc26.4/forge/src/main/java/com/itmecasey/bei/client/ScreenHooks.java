@@ -84,8 +84,16 @@ public final class ScreenHooks {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?>)) {
             return false;
         }
-        if (popupOpen()) {
-            RecipePopup.mouseScrolled(event.getDeltaY());
+        if (SettingsPopup.isOpen()) {
+            SettingsPopup.mouseScrolled(event.getDeltaY());
+            return true;
+        }
+        if (RecipePopup.isOpen()) {
+            if (RecipePopup.coversMouse()) {
+                RecipePopup.mouseScrolled(event.getDeltaY());
+            } else {
+                BrowserPanel.mouseScrolled(event.getMouseX(), event.getMouseY(), event.getDeltaY());
+            }
             return true;
         }
         return BrowserPanel.mouseScrolled(event.getMouseX(), event.getMouseY(), event.getDeltaY());
@@ -104,8 +112,12 @@ public final class ScreenHooks {
             if (BrowserPanel.searchFocused() && event.getInfo().key() != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE) {
                 return BrowserPanel.keyPressed(screen, event.getInfo());
             }
-            return RecipePopup.keyPressed(event.getInfo(), game.mouseHandler.getScaledXPos(game.getWindow()),
+            boolean handled = RecipePopup.keyPressed(event.getInfo(), game.mouseHandler.getScaledXPos(game.getWindow()),
                     game.mouseHandler.getScaledYPos(game.getWindow()));
+            if (!handled && !RecipePopup.coversMouse()) {
+                handled = BrowserPanel.keyPressed(screen, event.getInfo());
+            }
+            return handled;
         }
         if (Cheats.holding() && event.getInfo().key() == InputConstants.KEY_ESCAPE) {
             Cheats.clearHeld();

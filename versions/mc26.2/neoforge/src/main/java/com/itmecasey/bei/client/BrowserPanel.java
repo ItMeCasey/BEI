@@ -1,14 +1,16 @@
 package com.itmecasey.bei.client;
 
 import com.itmecasey.bei.BeiConfig;
+import com.itmecasey.bei.api.FluidStacks;
+import com.itmecasey.bei.client.Groups.Cell;
 import com.itmecasey.bei.compat.GhostTarget;
 import com.itmecasey.bei.compat.JeiHooks;
-import com.itmecasey.bei.client.Groups.Cell;
-import com.itmecasey.bei.index.FluidIndex;
 import com.itmecasey.bei.index.ItemEntry;
 import com.itmecasey.bei.index.ItemIndex;
-import com.itmecasey.bei.index.RecipeIndex;
 import com.itmecasey.bei.index.Search;
+import com.itmecasey.bei.index.SortOrder;
+import org.lwjgl.glfw.GLFW;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -23,23 +25,25 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
-import com.itmecasey.bei.index.SortOrder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 /**
- * The item browser: a panel flush against the right edge of the screen with the category strip on
- * its left, the item grid in the middle and the search bar and gear along the bottom. Searching
- * runs on a background thread; the grid draws only the cells in view.
+ * The item browser: a panel flush against the right edge of the screen with a vertical mod chapter
+ * rail on its left, the unified item+fluid grid in the middle, optional top page controls, and the
+ * search bar and gear along the bottom. Bookmarks live in {@link BookmarkPanel} on the left edge.
  */
 public final class BrowserPanel {
     private static final int CELL = 18;
     private static final int TRAY_ROW = 24;
+    private static final int PAGE_BAR_H = 16;
+    private static final int RAIL_W = 12;
     private static final int EDGE = 4;
-    private static final int MAX_COLS = 24;
+    private static final int MAX_COLS = 30;
 
     private static final ExecutorService SEARCHER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "BEI-search");
@@ -50,21 +54,23 @@ public final class BrowserPanel {
 
     private static String query = "";
     private static volatile List<Cell> results = List.of();
-    private static volatile int matchCount;
     private static volatile boolean dirty = true;
     private static @Nullable Category category;
-    /** Whether the grid lists fluids (the fluid button of the tray) instead of items. */
-    private static boolean fluidMode;
     private static int scroll;
+    private static int page;
+    private static int totalPages = 1;
     private static boolean barDragging;
     private static int lastTotalRows;
     private static EditBox box;
 
     private static boolean shown;
+    private static boolean maxedRows;
     private static int panelX;
     private static int panelY;
     private static int panelW;
     private static int panelH;
+    private static int railX;
+    private static int pageBarY;
     private static int trayX;
     private static int trayY;
     private static int gridX;
@@ -72,8 +78,7 @@ public final class BrowserPanel {
     private static int cols;
     private static int rows;
     private static int searchY;
-    private static int bookY;
-    private static AbstractContainerScreen<?> shownScreen;
+    private static int searchW;
     private static int frameMouseX;
     private static int frameMouseY;
     private static boolean ghostActive;
@@ -81,27 +86,22 @@ public final class BrowserPanel {
     private static List<GhostTarget> ghostTargets = List.of();
     private static double ghostFromX;
     private static double ghostFromY;
-    private static int searchW;
 
     private BrowserPanel() {
     }
 
     // ---- layout ---------------------------------------------------------------------------------
 
-    /** Works out where everything goes; called when the screen is set up or resized. */
     private static final com.itmecasey.bei.plugin.SearchListeners SEARCH_LISTENERS = new com.itmecasey.bei.plugin.SearchListeners();
 
-    /** The listeners of the search text, for {@link SearchAccess}. */
     static com.itmecasey.bei.plugin.SearchListeners searchListeners() {
         return SEARCH_LISTENERS;
     }
 
-    /** The text in the search box. */
     static String searchText() {
         return query;
     }
 
-    /** Sets the search text from a plugin and refreshes the results; nothing happens if it is already that text. */
     static void setSearchText(String text) {
         String value = text == null ? "" : text;
         if (value.equals(query)) {
@@ -112,6 +112,7 @@ public final class BrowserPanel {
         } else {
             query = value;
             scroll = 0;
+            page = 0;
             dirty = true;
             SEARCH_LISTENERS.fire(value);
         }
@@ -120,7 +121,7 @@ public final class BrowserPanel {
     public static void layout(AbstractContainerScreen<?> screen) {
         Font font = Minecraft.getInstance().font;
         compute(screen);
-        box = new EditBox(font, panelX + 14, searchY + 5, searchW - 16, 8, Component.translatable("bei.search"));
+        box = new EditBox(font, panelX + 10, searchY + 5, Math.max(10, searchW - 12), 8, Component.translatable("bei.search"));
         box.setBordered(false);
         box.setMaxLength(100);
         box.setHint(Component.translatable("bei.search"));
@@ -129,6 +130,7 @@ public final class BrowserPanel {
             boolean changed = !text.equals(query);
             query = text;
             scroll = 0;
+            page = 0;
             dirty = true;
             if (changed) {
                 SEARCH_LISTENERS.fire(text);
@@ -141,28 +143,72 @@ public final class BrowserPanel {
         return BeiConfig.tagTray() ? TRAY_ROW : 0;
     }
 
+    private static int firstVisibleIndex() {
+        return BeiConfig.usePages() ? page * rows * cols : scroll * cols;
+    }
+
+    public static void onNavigationModeChanged(boolean nowPages) {
+        if (cols < 1 || rows < 1) {
+            scroll = 0;
+            page = 0;
+            return;
+        }
+        if (nowPages) {
+            page = scroll / rows;
+        } else {
+            scroll = page * rows;
+        }
+    }
+
     /** Recomputes the geometry; run every frame so a settings change shows at once. */
     private static void compute(AbstractContainerScreen<?> screen) {
         int guiRight = JeiHooks.extraRight(screen, screen.getGuiLeft() + screen.getXSize());
+        boolean usePages = BeiConfig.usePages();
+        int pageBarH = usePages ? PAGE_BAR_H : 0;
         int trayRow = trayRowFor();
-        int room = screen.width - guiRight - 6 - EDGE;
-        int fitCols = Math.min(MAX_COLS, (room - 16) / CELL);
-        int bookRow = Bookmarks.has() ? CELL + 4 : 0;
-        int fitRows = Math.max(1, (screen.height - 2 * EDGE - 20 - trayRowFor() - 6 - 24 - 4 - bookRow) / CELL);
+        int sideExtra = RAIL_W + (usePages ? 8 : 12);
+
+        int maxFitCols = Math.min(MAX_COLS, Math.max(0, (screen.width - guiRight - 6 - sideExtra) / CELL));
+        int maxFitRows = Math.max(1, (screen.height - (2 + pageBarH + trayRow + 2 + 18 + 2)) / CELL);
+        boolean maxedCols = !BeiConfig.customGrid() || BeiConfig.ingredientColumns() >= maxFitCols;
+        maxedRows = !BeiConfig.customGrid() || BeiConfig.ingredientRows() >= maxFitRows;
+
+        int outerX = maxedCols ? 0 : EDGE;
+        int outerY = maxedRows ? 0 : EDGE;
+        int topPad = maxedRows ? 2 : 4;
+        int searchGap = maxedRows ? 2 : 4;
+        int bottomPad = maxedRows ? 2 : 4;
+
+        int room = screen.width - guiRight - 6 - outerX;
+        int fitCols = Math.min(MAX_COLS, Math.max(0, (room - sideExtra) / CELL));
+        int fitRows = Math.max(1, (screen.height - 2 * outerY - topPad - pageBarH - trayRow - searchGap - 18 - bottomPad) / CELL);
         cols = BeiConfig.customGrid() ? Math.min(BeiConfig.ingredientColumns(), fitCols) : fitCols;
         rows = BeiConfig.customGrid() ? Math.min(BeiConfig.ingredientRows(), fitRows) : fitRows;
         shown = BeiConfig.showBrowser() && cols >= 1;
-        panelW = cols * CELL + 16;
-        panelX = screen.width - EDGE - panelW;
-        panelY = EDGE;
-        trayX = panelX + 8;
-        trayY = panelY + 20;
-        gridX = panelX + 8;
-        gridY = panelY + 20 + trayRow;
-        bookY = gridY + rows * CELL + 4;
-        searchY = gridY + rows * CELL + 6 + bookRow;
-        panelH = searchY + 24 - panelY;
-        searchW = panelW - 12 - 42;
+
+        panelW = cols * CELL + sideExtra;
+        panelX = screen.width - outerX - panelW;
+        railX = panelX + 2;
+        gridX = panelX + RAIL_W + 4;
+        trayX = gridX;
+
+        if (maxedRows) {
+            panelY = 0;
+            panelH = screen.height;
+            pageBarY = topPad;
+            trayY = pageBarY + pageBarH;
+            gridY = trayY + trayRow;
+            searchY = panelH - bottomPad - 18;
+        } else {
+            panelY = outerY;
+            pageBarY = panelY + topPad;
+            trayY = pageBarY + pageBarH;
+            gridY = trayY + trayRow;
+            searchY = gridY + rows * CELL + searchGap;
+            panelH = searchY + 18 + bottomPad - panelY;
+        }
+        searchW = panelW - 12 - 22;
+        BookmarkPanel.compute(screen, maxedRows);
     }
 
     // ---- searching ------------------------------------------------------------------------------
@@ -171,89 +217,70 @@ public final class BrowserPanel {
         int mine = SEARCH_GENERATION.incrementAndGet();
         String text = query;
         Category chosen = category;
-        if (fluidMode) {
-            // The fluid list: fluids matched by name, id and @mod, no groups and no hidden items (those work on items).
-            List<ItemEntry> fluids = FluidIndex.entries();
-            SEARCHER.execute(() -> {
-                List<ItemEntry> found = Search.filter(fluids, text, null);
-                List<Cell> cells = new java.util.ArrayList<>(found.size());
-                for (ItemEntry entry : found) {
-                    cells.add(new Cell(entry, null, false));
-                }
-                if (mine == SEARCH_GENERATION.get()) {
-                    matchCount = found.size();
-                    results = cells;
-                }
-            });
-            return;
-        }
         List<ItemEntry> source = ItemIndex.entries();
         SEARCHER.execute(() -> {
             Groups.Resolved resolved = Groups.resolve(source);
-            List<ItemEntry> pool = source;
-            if (!resolved.hidden().isEmpty()) {
-                pool = new java.util.ArrayList<>(source.size());
-                for (ItemEntry entry : source) {
-                    if (!resolved.hidden().contains(entry.item)) {
+            List<ItemEntry> pool = new ArrayList<>(source.size());
+            for (ItemEntry entry : source) {
+                if (entry.fluid) {
+                    if (EditMode.on() || !EditMode.hidden("fluid:" + entry.id)) {
                         pool.add(entry);
                     }
+                } else if (!resolved.hidden().contains(entry.item)) {
+                    pool.add(entry);
                 }
             }
             List<ItemEntry> found = sortOrder().sort(Search.filter(pool, text, chosen == null ? null : chosen.filter));
             List<Cell> cells = Groups.cells(found, resolved);
             if (mine == SEARCH_GENERATION.get()) {
-                matchCount = found.size();
                 results = cells;
             }
         });
     }
 
-    /** The screen position of the center of the search box (used by the screenshot tour). */
-    public static int[] searchCenter() {
-        return new int[] {panelX + 14 + (searchW - 16) / 2, searchY + 9};
-    }
-
-    /** Switches the grid between the item list and the fluid list (used by the screenshot tour). */
-    public static void showFluids(boolean on) {
-        fluidMode = on;
-        category = null;
-        scroll = 0;
-        dirty = true;
-    }
-
-    /** Sets the search text, as if typed (used by the screenshot tour). */
     public static void search(String text) {
         query = text;
         scroll = 0;
+        page = 0;
         if (box != null) {
             box.setValue(text);
         }
         dirty = true;
     }
 
-    /** The screen position of the center of a result cell, or null if it is not on screen (used by the screenshot tour). */
+    /** The screen position of the center of the search box (used by the screenshot tour). */
+    public static int[] searchCenter() {
+        return new int[] {panelX + 10 + (searchW - 12) / 2, searchY + 9};
+    }
+
+    /** For the screen tour: the stack in a grid cell (flattened index), or empty. */
+    static ItemStack debugCell(int index) {
+        List<Cell> list = results;
+        return index >= 0 && index < list.size() && !list.get(index).isGroup() ? list.get(index).item().stack : ItemStack.EMPTY;
+    }
+
     public static int[] cellCenter(int index) {
         if (!shown || cols < 1) {
             return null;
         }
-        int row = index / cols - scroll;
-        if (row < 0 || row >= rows) {
+        int offset = index - firstVisibleIndex();
+        if (offset < 0 || offset >= rows * cols) {
             return null;
         }
-        return new int[] {gridX + (index % cols) * CELL + CELL / 2, gridY + row * CELL + CELL / 2};
+        int r = offset / cols;
+        int c = offset % cols;
+        return new int[] {gridX + c * CELL + CELL / 2, gridY + r * CELL + CELL / 2};
     }
 
-    /** How the grid is ordered; saved in the client data. */
     public static SortOrder sortOrder() {
-        return SortOrder.of(com.itmecasey.bei.BeiConfig.sortOrder());
+        return SortOrder.of(BeiConfig.sortOrder());
     }
 
     public static void cycleSortOrder() {
-        com.itmecasey.bei.BeiConfig.setSortOrder(sortOrder().next().key());
+        BeiConfig.setSortOrder(sortOrder().next().key());
         dirty = true;
     }
 
-    /** Runs the search again (the groups or hidden items changed). */
     public static void invalidate() {
         dirty = true;
     }
@@ -261,45 +288,66 @@ public final class BrowserPanel {
     // ---- drawing --------------------------------------------------------------------------------
 
     public static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        shownScreen = screen;
         frameMouseX = mouseX;
         frameMouseY = mouseY;
         Font font = Minecraft.getInstance().font;
         compute(screen);
-        box.setX(panelX + 14);
+        box.setX(panelX + 10);
         box.setY(searchY + 5);
-        box.setWidth(searchW - 16);
+        box.setWidth(Math.max(10, searchW - 12));
         if (!shown) {
+            BookmarkPanel.render(graphics, mouseX, mouseY);
             return;
         }
-        if (dirty || (ItemIndex.ready() && results.isEmpty() && query.isEmpty() && category == null && !fluidMode)) {
+        if (dirty || (ItemIndex.ready() && results.isEmpty() && query.isEmpty() && category == null)) {
             dirty = false;
             refreshResults();
         }
-        if (BeiConfig.browserBackground()) {
-            Ui.panel(graphics, panelX, panelY, panelW, panelH);
-        }
+        double listAlpha = BeiConfig.listOpacity();
+        double ctrlAlpha = Math.max(0.55, listAlpha);
+        Ui.panel(graphics, panelX, panelY, panelW, panelH, listAlpha);
 
         List<Cell> list = results;
-        String status = ItemIndex.ready() ? matchCount + " " + I18n.get(fluidMode ? "bei.fluids" : "bei.items") : I18n.get("bei.loading");
-        if (ItemIndex.ready() && query.contains("$") && ItemIndex.tooltipProgress() < 1F) {
-            status += "  ·  " + I18n.get("bei.reading_tooltips") + " " + (int) (ItemIndex.tooltipProgress() * 100) + "%";
-        }
-        if (ItemIndex.ready() && RecipeIndex.count() == 0) {
-            status += "  ·  " + I18n.get(ServerCheck.hasBei() ? "bei.no_recipes" : "bei.no_server_recipes");
-        }
-        graphics.text(font, status, panelX + 8, panelY + 8, Ui.dim(), false);
+        boolean usePages = BeiConfig.usePages();
+        int totalRows = (list.size() + cols - 1) / cols;
+        lastTotalRows = totalRows;
+        int perPage = Math.max(1, cols * rows);
+        totalPages = Math.max(1, (list.size() + perPage - 1) / perPage);
+        page = Math.max(0, Math.min(page, totalPages - 1));
 
+        String tipKey = null;
         Component trayTip = null;
+
+        if (usePages) {
+            int prevX = gridX;
+            int nextX = panelX + panelW - 4 - 14;
+            boolean overPrev = Ui.in(mouseX, mouseY, prevX, pageBarY, 14, 14);
+            boolean overNext = Ui.in(mouseX, mouseY, nextX, pageBarY, 14, 14);
+            Ui.round(graphics, prevX, pageBarY, 14, 14, overPrev ? Ui.cardHover(ctrlAlpha) : Ui.card(ctrlAlpha));
+            graphics.text(font, "‹", prevX + (14 - font.width("‹")) / 2, pageBarY + 3, Ui.text(), false);
+            Ui.round(graphics, nextX, pageBarY, 14, 14, overNext ? Ui.cardHover(ctrlAlpha) : Ui.card(ctrlAlpha));
+            graphics.text(font, "›", nextX + (14 - font.width("›")) / 2, pageBarY + 3, Ui.text(), false);
+            String label = (page + 1) + " / " + totalPages;
+            int midW = nextX - (prevX + 14);
+            if (midW >= font.width(label)) {
+                graphics.text(font, label, prevX + 14 + (midW - font.width(label)) / 2, pageBarY + 3, Ui.dim(), Ui.shadow());
+            }
+            if (overPrev) {
+                tipKey = "bei.tip.prev_page";
+            } else if (overNext) {
+                tipKey = "bei.tip.next_page";
+            }
+        }
+
         if (BeiConfig.tagTray()) {
             Category[] all = Category.values();
             for (int i = 0; i <= all.length && i < Math.max(cols, 1); i++) {
                 int x = trayX + i * CELL;
                 Category entry = i == 0 ? null : all[i - 1];
-                boolean active = !fluidMode && entry == category;
+                boolean active = entry == category;
                 boolean hover = Ui.in(mouseX, mouseY, x, trayY, 18, 18);
                 if (active || hover) {
-                    Ui.round(graphics, x - 1, trayY - 1, 20, 20, active ? Ui.accentSoft() : Ui.cardHover());
+                    Ui.round(graphics, x - 1, trayY - 1, 20, 20, active ? Ui.accentSoft() : Ui.cardHover(ctrlAlpha));
                 }
                 if (entry == null) {
                     String label = I18n.get("bei.category.all");
@@ -314,110 +362,173 @@ public final class BrowserPanel {
             graphics.fill(panelX + 6, trayY + 20, panelX + panelW - 6, trayY + 21, Ui.dim());
         }
 
-        int totalRows = (list.size() + cols - 1) / cols;
-        lastTotalRows = totalRows;
-        if (barDragging) {
+        if (!usePages && barDragging) {
             if (Ui.leftDown() && totalRows > rows) {
                 int barHeight = rows * CELL;
                 int thumb = Math.max(10, barHeight * rows / totalRows);
-                double fraction = (mouseY - gridY - thumb / 2.0) / (barHeight - thumb);
+                double fraction = (mouseY - gridY - thumb / 2.0) / Math.max(1, barHeight - thumb);
                 scroll = (int) Math.round(fraction * (totalRows - rows));
             } else {
                 barDragging = false;
             }
         }
         scroll = Math.max(0, Math.min(scroll, Math.max(0, totalRows - rows)));
+
+        int start = firstVisibleIndex();
+        int viewStartRow = usePages ? 0 : scroll;
         ItemStack hover = null;
         Groups.Group hoverGroup = null;
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                int index = (scroll + r) * cols + c;
-                if (index >= list.size()) {
-                    break;
-                }
-                int x = gridX + c * CELL;
-                int y = gridY + r * CELL;
-                Cell cell = list.get(index);
-                ItemStack stack = cell.isGroup() ? cell.group().icon.getDefaultInstance() : cell.item().stack;
-                if (cell.isGroup()) {
-                    boolean open = Groups.isExpanded(cell.group());
-                    Ui.round(graphics, x, y, CELL, CELL, open ? Ui.accentSoft() : Ui.accentFaint());
-                    graphics.outline(x, y, CELL, CELL, Ui.accent());
-                } else if (cell.member()) {
-                    Ui.round(graphics, x, y, CELL, CELL, Ui.accentFaint());
-                }
-                boolean over = Ui.in(mouseX, mouseY, x, y, CELL, CELL);
-                if (over) {
-                    Ui.round(graphics, x, y, CELL, CELL, Ui.accentSoft());
+
+        if (!ItemIndex.ready()) {
+            graphics.text(font, I18n.get("bei.loading"), gridX + 4, gridY + 4, Ui.dim(), Ui.shadow());
+        } else {
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    int index = start + r * cols + c;
+                    if (index >= list.size()) {
+                        break;
+                    }
+                    int x = gridX + c * CELL;
+                    int y = gridY + r * CELL;
+                    Cell cell = list.get(index);
+                    ItemStack stack = cell.isGroup() ? cell.group().icon.getDefaultInstance() : cell.item().stack;
                     if (cell.isGroup()) {
-                        hoverGroup = cell.group();
-                    } else {
-                        hover = stack;
+                        boolean open = Groups.isExpanded(cell.group());
+                        Ui.round(graphics, x, y, CELL, CELL, open ? Ui.accentSoft() : Ui.accentFaint());
+                        graphics.outline(x, y, CELL, CELL, Ui.accent());
+                    } else if (cell.member()) {
+                        Ui.round(graphics, x, y, CELL, CELL, Ui.accentFaint());
+                    }
+                    boolean over = Ui.in(mouseX, mouseY, x, y, CELL, CELL);
+                    if (over) {
+                        Ui.round(graphics, x, y, CELL, CELL, Ui.accentSoft());
+                        if (cell.isGroup()) {
+                            hoverGroup = cell.group();
+                        } else {
+                            hover = stack;
+                        }
+                    }
+                    Ui.stack(graphics, stack, x + 1, y + 1);
+                    if (EditMode.on() && !cell.isGroup()) {
+                        boolean isHidden = cell.item().fluid ? EditMode.hidden("fluid:" + cell.item().id) : EditMode.hidden(cell.item().id);
+                        if (isHidden) {
+                            graphics.fill(x, y, x + CELL, y + CELL, 0x80B71C1C);
+                        }
+                    }
+                    if (cell.isGroup()) {
+                        String count = Integer.toString(cell.group().members.size());
+                        graphics.pose().pushMatrix();
+                        graphics.pose().translate(x + 17 - font.width(count) * 0.6F, y + 17 - 8 * 0.6F);
+                        graphics.pose().scale(0.6F, 0.6F);
+                        graphics.text(font, count, 0, 0, Ui.text(), Ui.shadow());
+                        graphics.pose().popMatrix();
                     }
                 }
-                Ui.stack(graphics, stack, x + 1, y + 1);
-                if (EditMode.on() && !cell.isGroup() && EditMode.hidden(cell.item().id)) {
-                    graphics.fill(x, y, x + CELL, y + CELL, 0x80B71C1C);
-                }
-                if (cell.isGroup()) {
-                    String count = Integer.toString(cell.group().members.size());
-                    graphics.pose().pushMatrix();
-                    graphics.pose().translate(x + 17 - font.width(count) * 0.6F, y + 17 - 8 * 0.6F);
-                    graphics.pose().scale(0.6F, 0.6F);
-                    graphics.text(font, count, 0, 0, Ui.text(), Ui.shadow());
-                    graphics.pose().popMatrix();
-                }
             }
         }
-        if (Bookmarks.has()) {
-            List<ItemEntry> marks = Bookmarks.entries();
-            graphics.fill(panelX + 6, bookY - 2, panelX + panelW - 6, bookY - 1, Ui.dim());
-            for (int i = 0; i < marks.size() && i < cols; i++) {
-                int x = gridX + i * CELL;
-                ItemEntry mark = marks.get(i);
-                if (Ui.in(mouseX, mouseY, x, bookY, CELL, CELL)) {
-                    Ui.round(graphics, x, bookY, CELL, CELL, Ui.accentSoft());
-                    hover = mark.stack;
-                }
-                Ui.stack(graphics, mark.stack, x + 1, bookY + 1);
-            }
-        }
-        if (totalRows > rows) {
+
+        // Mod chapter rail on the left edge of the grid.
+        String hoveredMod = renderChapterRail(graphics, font, list, start, totalRows, viewStartRow, usePages, mouseX, mouseY);
+
+        if (!usePages && totalRows > rows) {
             int barHeight = rows * CELL;
             int thumb = Math.max(10, barHeight * rows / totalRows);
             int thumbY = gridY + (barHeight - thumb) * scroll / (totalRows - rows);
-            Ui.round(graphics, panelX + panelW - 7, gridY, 4, barHeight, Ui.field());
+            Ui.round(graphics, panelX + panelW - 7, gridY, 4, barHeight, Ui.field(ctrlAlpha));
             boolean overBar = Ui.in(mouseX, mouseY, panelX + panelW - 11, gridY, 11, barHeight);
             Ui.round(graphics, panelX + panelW - 7, thumbY, 4, thumb, barDragging || overBar ? Ui.accent() : Ui.dim());
         }
 
         // Search bar and gear along the bottom.
-        Ui.round(graphics, panelX + 6, searchY, searchW, 18, box.isFocused() ? Ui.accent() : Ui.field());
-        Ui.round(graphics, panelX + 7, searchY + 1, searchW - 2, 16, Ui.field());
+        Ui.round(graphics, panelX + 6, searchY, searchW, 18, box.isFocused() ? Ui.accent() : Ui.field(ctrlAlpha));
+        Ui.round(graphics, panelX + 7, searchY + 1, searchW - 2, 16, Ui.field(ctrlAlpha));
         box.extractRenderState(graphics, mouseX, mouseY, 0F);
         int gearX = panelX + panelW - 6 - 18;
         boolean overGear = Ui.in(mouseX, mouseY, gearX, searchY, 18, 18);
         int gearColor = Cheats.enabled() ? (overGear ? 0xFFE53935 : 0xFFC62828)
-                : SettingsPopup.isOpen() ? Ui.accent() : overGear ? Ui.cardHover() : Ui.card();
+                : SettingsPopup.isOpen() ? Ui.accent() : overGear ? Ui.cardHover(ctrlAlpha) : Ui.card(ctrlAlpha);
         Ui.round(graphics, gearX, searchY, 18, 18, gearColor);
         Ui.gear(graphics, gearX + 4, searchY + 4, Ui.text());
-        int fluidX = gearX - 20;
-        boolean overFluid = Ui.in(mouseX, mouseY, fluidX, searchY, 18, 18);
-        Ui.round(graphics, fluidX, searchY, 18, 18, fluidMode ? Ui.accentSoft() : overFluid ? Ui.cardHover() : Ui.card());
-        Ui.stack(graphics, com.itmecasey.bei.api.FluidStacks.of(net.minecraft.world.level.material.Fluids.WATER, 0), fluidX + 1, searchY + 1);
+
+        BookmarkPanel.render(graphics, mouseX, mouseY);
 
         if (GroupTip.render(graphics, font, hoverGroup, mouseX, mouseY)) {
             // The group tooltip is drawn.
         } else if (hover != null) {
             Ui.tip(graphics, font, hover, mouseX, mouseY);
+        } else if (hoveredMod != null) {
+            Ui.tip(graphics, font, Component.literal(Ui.modDisplayName(hoveredMod)), mouseX, mouseY);
         } else if (trayTip != null) {
             Ui.tip(graphics, font, trayTip, mouseX, mouseY);
-        } else if (overFluid) {
-            Ui.tip(graphics, font, Component.translatable("bei.category.fluids"), mouseX, mouseY);
+        } else if (tipKey != null) {
+            Ui.tip(graphics, font, Component.translatable(tipKey), mouseX, mouseY);
         } else if (overGear) {
             Ui.tip(graphics, font, Component.translatable("bei.settings.title"), mouseX, mouseY);
         }
         renderGhost(graphics);
+    }
+
+    private static @Nullable String renderChapterRail(GuiGraphicsExtractor g, Font font, List<Cell> list, int start,
+                                                      int totalRows, int viewStartRow, boolean usePages, int mouseX, int mouseY) {
+        if (list.isEmpty() || cols < 1 || rows < 1) {
+            return null;
+        }
+        List<String> rowMods;
+        if (usePages) {
+            rowMods = new ArrayList<>(rows);
+            for (int r = 0; r < rows; r++) {
+                int rStart = start + r * cols;
+                if (rStart >= list.size()) {
+                    break;
+                }
+                rowMods.add(ModChapters.rowMod(list, rStart, rStart + cols));
+            }
+        } else {
+            rowMods = new ArrayList<>(totalRows);
+            for (int r = 0; r < totalRows; r++) {
+                int rStart = r * cols;
+                rowMods.add(ModChapters.rowMod(list, rStart, rStart + cols));
+            }
+        }
+        List<ModChapters.Band> bands = ModChapters.bands(rowMods);
+        List<ModChapters.LabelPlacement> placements = ModChapters.layout(bands, viewStartRow, rows, gridY, CELL,
+                mod -> font.width(Ui.modDisplayName(mod)));
+        if (placements.isEmpty()) {
+            return null;
+        }
+        int railBottom = gridY + rows * CELL;
+        boolean inRail = Ui.in(mouseX, mouseY, railX, gridY, RAIL_W, rows * CELL);
+        String hoveredMod = null;
+        g.enableScissor(railX, gridY, railX + RAIL_W, railBottom);
+        for (ModChapters.LabelPlacement p : placements) {
+            boolean over = inRail && mouseY >= p.bandTop() && mouseY < p.bandBottom();
+            if (over) {
+                hoveredMod = p.band().mod();
+            }
+            int segTop = p.bandTop() + 1;
+            int segBottom = p.bandBottom() - 1;
+            if (segBottom > segTop) {
+                g.fill(railX + RAIL_W - 2, segTop, railX + RAIL_W - 1, segBottom, over ? Ui.accent() : Ui.border());
+            }
+            if (p.bandTop() > gridY) {
+                g.fill(railX + 1, p.bandTop(), railX + RAIL_W - 1, p.bandTop() + 1, Ui.border());
+            }
+            if (p.drawText()) {
+                int spanH = p.bandBottom() - p.bandTop();
+                int fullSpanH = p.band().rowCount() * CELL;
+                int maxLabelW = Math.max(18, Math.max(spanH, fullSpanH) - 6);
+                String display = Ui.modDisplayName(p.band().mod());
+                String label = ModChapters.truncate(display, maxLabelW, font::width);
+                int anchorY = ModChapters.stickyAnchor(p.bandTop(), p.bandBottom(), font.width(label));
+                g.pose().pushMatrix();
+                g.pose().translate(railX + 1, anchorY);
+                g.pose().rotate((float) (-Math.PI / 2.0));
+                g.text(font, label, 0, 0, over ? Ui.accent() : Ui.dim(), Ui.shadow());
+                g.pose().popMatrix();
+            }
+        }
+        g.disableScissor();
+        return hoveredMod;
     }
 
     // ---- what the JEI bridge reads ---------------------------------------------------------------
@@ -430,7 +541,6 @@ public final class BrowserPanel {
         return shown && box != null && box.isFocused();
     }
 
-    /** The item under the mouse in the browser grid (not a container slot), or null. */
     static @Nullable ItemStack gridStackUnderMouse() {
         if (!shown) {
             return null;
@@ -439,8 +549,8 @@ public final class BrowserPanel {
         double dx = frameMouseX - gridX;
         double dy = frameMouseY - gridY;
         if (dx >= 0 && dy >= 0 && dx < cols * CELL && dy < rows * CELL) {
-            int index = (scroll + (int) (dy / CELL)) * cols + (int) (dx / CELL);
-            if (index < list.size() && !list.get(index).isGroup()) {
+            int index = firstVisibleIndex() + (int) (dy / CELL) * cols + (int) (dx / CELL);
+            if (index >= 0 && index < list.size() && !list.get(index).isGroup()) {
                 return list.get(index).item().stack;
             }
         }
@@ -448,17 +558,11 @@ public final class BrowserPanel {
     }
 
     static @Nullable ItemStack bookmarkUnderMouse() {
-        if (!shown || !Bookmarks.has() || frameMouseY < bookY || frameMouseY >= bookY + CELL || frameMouseX < gridX) {
-            return null;
-        }
-        List<ItemEntry> marks = Bookmarks.entries();
-        int index = (int) ((frameMouseX - gridX) / CELL);
-        return index < marks.size() && index < cols ? marks.get(index).stack : null;
+        return BookmarkPanel.underMouse();
     }
 
-    /** The items the current search lists (groups left out). */
     static List<ItemStack> filteredStacks() {
-        List<ItemStack> out = new java.util.ArrayList<>();
+        List<ItemStack> out = new ArrayList<>();
         for (Cell cell : results) {
             if (!cell.isGroup()) {
                 out.add(cell.item().stack);
@@ -469,7 +573,6 @@ public final class BrowserPanel {
 
     // ---- dragging an item onto a machine screen (JEI ghost-ingredient handlers) -------------------
 
-    /** Starts a drag when a plugin has somewhere on this screen to drop the item; otherwise the click is a normal one. */
     private static boolean beginGhost(AbstractContainerScreen<?> screen, ItemStack stack, MouseButtonEvent event) {
         if (event.button() != 0 || EditMode.on() || Cheats.enabled()) {
             return false;
@@ -486,7 +589,6 @@ public final class BrowserPanel {
         return true;
     }
 
-    /** Draws the drag and the drop areas while the button is down; when it is released, drops or (if it barely moved) opens recipes. */
     private static void renderGhost(GuiGraphicsExtractor graphics) {
         if (!ghostActive) {
             return;
@@ -518,25 +620,21 @@ public final class BrowserPanel {
 
     // ---- hover ----------------------------------------------------------------------------------
 
-    /** The item under the mouse, in the grid or in a container slot. */
     public static @Nullable ItemStack hovered(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
         if (shown) {
             List<Cell> list = results;
             double dx = mouseX - gridX;
             double dy = mouseY - gridY;
             if (dx >= 0 && dy >= 0 && dx < cols * CELL && dy < rows * CELL) {
-                int index = (scroll + (int) (dy / CELL)) * cols + (int) (dx / CELL);
-                if (index < list.size() && !list.get(index).isGroup()) {
+                int index = firstVisibleIndex() + (int) (dy / CELL) * cols + (int) (dx / CELL);
+                if (index >= 0 && index < list.size() && !list.get(index).isGroup()) {
                     return list.get(index).item().stack;
                 }
             }
         }
-        if (shown && Bookmarks.has() && mouseY >= bookY && mouseY < bookY + CELL && mouseX >= gridX) {
-            List<ItemEntry> marks = Bookmarks.entries();
-            int index = (int) ((mouseX - gridX) / CELL);
-            if (index < marks.size() && index < cols) {
-                return marks.get(index).stack;
-            }
+        ItemStack bookmark = BookmarkPanel.hovered(mouseX, mouseY);
+        if (bookmark != null) {
+            return bookmark;
         }
         Slot slot = screen.getSlotUnderMouse();
         return slot != null && slot.hasItem() ? slot.getItem() : null;
@@ -561,18 +659,27 @@ public final class BrowserPanel {
             }
             return true;
         }
+        if (BookmarkPanel.mouseClicked(screen, event)) {
+            if (shown) {
+                box.setFocused(false);
+            }
+            return true;
+        }
         if (!inPanel(x, y)) {
             if (shown) {
                 box.setFocused(false);
             }
             return false;
         }
-        if (Ui.in(x, y, panelX + panelW - 6 - 18 - 20, searchY, 18, 18)) {
+        if (BeiConfig.usePages() && y >= pageBarY && y < pageBarY + 14) {
             box.setFocused(false);
-            fluidMode = !fluidMode;
-            category = null;
-            scroll = 0;
-            dirty = true;
+            int prevX = gridX;
+            int nextX = panelX + panelW - 4 - 14;
+            if (Ui.in(x, y, prevX, pageBarY, 14, 14)) {
+                page = (page - 1 + totalPages) % totalPages;
+            } else if (Ui.in(x, y, nextX, pageBarY, 14, 14)) {
+                page = (page + 1) % totalPages;
+            }
             return true;
         }
         if (Ui.in(x, y, panelX + panelW - 6 - 18, searchY, 18, 18)) {
@@ -584,7 +691,7 @@ public final class BrowserPanel {
             }
             return true;
         }
-        if (lastTotalRows > rows && Ui.in(x, y, panelX + panelW - 11, gridY, 11, rows * CELL)) {
+        if (!BeiConfig.usePages() && lastTotalRows > rows && Ui.in(x, y, panelX + panelW - 11, gridY, 11, rows * CELL)) {
             box.setFocused(false);
             barDragging = true;
             return true;
@@ -602,23 +709,15 @@ public final class BrowserPanel {
         if (BeiConfig.tagTray() && y >= trayY && y < trayY + 18 && x >= trayX
                 && x < trayX + Math.min(Category.values().length + 1, Math.max(cols, 1)) * CELL) {
             int index = (int) ((x - trayX) / CELL);
-            fluidMode = false;
             category = index == 0 ? null : Category.values()[index - 1];
             scroll = 0;
+            page = 0;
             dirty = true;
-            return true;
-        }
-        if (Bookmarks.has() && Ui.in(x, y, gridX, bookY, cols * CELL, CELL)) {
-            List<ItemEntry> marks = Bookmarks.entries();
-            int index = (int) ((x - gridX) / CELL);
-            if (index >= 0 && index < marks.size()) {
-                itemClicked(marks.get(index).stack, event);
-            }
             return true;
         }
         if (Ui.in(x, y, gridX, gridY, cols * CELL, rows * CELL)) {
             List<Cell> list = results;
-            int index = (scroll + (int) ((y - gridY) / CELL)) * cols + (int) ((x - gridX) / CELL);
+            int index = firstVisibleIndex() + (int) ((y - gridY) / CELL) * cols + (int) ((x - gridX) / CELL);
             if (index >= 0 && index < list.size()) {
                 Cell cell = list.get(index);
                 if (cell.isGroup()) {
@@ -626,45 +725,68 @@ public final class BrowserPanel {
                         Groups.toggleExpanded(cell.group());
                         dirty = true;
                     }
-                } else if (!beginGhost(screen, cell.item().stack, event)) {
-                    itemClicked(cell.item().stack, event);
+                } else {
+                    handleCellClick(screen, cell.item().stack, event);
                 }
             }
         }
         return true;
     }
 
-    /** For the screen tour: the stack in a grid cell (flattened index), or empty. */
-    static ItemStack debugCell(int index) {
-        List<Cell> list = results;
-        return index >= 0 && index < list.size() && !list.get(index).isGroup() ? list.get(index).item().stack : ItemStack.EMPTY;
+    /** Handles a click on an item or fluid cell from the browser or left bookmarks panel. */
+    static void handleCellClick(AbstractContainerScreen<?> screen, ItemStack stack, MouseButtonEvent event) {
+        if (!beginGhost(screen, stack, event)) {
+            itemClicked(stack, event);
+        }
     }
 
-    /** A click on an item: cheat mode gives it, otherwise recipes (left) or uses (right). */
     private static void itemClicked(ItemStack stack, MouseButtonEvent event) {
+        Fluid fluid = FluidStacks.fluidOf(stack);
         if (EditMode.on()) {
             if (event.button() == 0) {
-                EditMode.flip(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                if (fluid != null) {
+                    EditMode.flip("fluid:" + BuiltInRegistries.FLUID.getKey(fluid));
+                } else {
+                    EditMode.flip(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                }
             }
             return;
         }
-        if (com.itmecasey.bei.api.FluidStacks.fluidOf(stack) != null && stack.getItem() == net.minecraft.world.item.Items.BUCKET) {
-            // A fluid without a bucket: there is no item to give and no recipe for the empty bucket to show.
-            return;
-        }
         if (Cheats.enabled() && event.button() == 0) {
-            Cheats.give(stack, Minecraft.getInstance().hasShiftDown());
-        } else if (event.button() == 0 || event.button() == 1) {
-            RecipePopup.open(stack, event.button() == 1);
+            if (fluid != null) {
+                if (stack.getItem() != Items.BUCKET) {
+                    Cheats.give(stack.getItem().getDefaultInstance(), Minecraft.getInstance().hasShiftDown());
+                }
+            } else {
+                Cheats.give(stack, Minecraft.getInstance().hasShiftDown());
+            }
+        } else {
+            if (event.button() == 0 || event.button() == 1) {
+                RecipePopup.open(stack, event.button() == 1);
+            }
         }
     }
 
     public static boolean mouseScrolled(double mouseX, double mouseY, double deltaY) {
+        if (BookmarkPanel.mouseScrolled(mouseX, mouseY, deltaY)) {
+            return true;
+        }
         if (!inPanel(mouseX, mouseY)) {
             return false;
         }
-        scroll -= (int) Math.signum(deltaY) * (Minecraft.getInstance().hasShiftDown() ? rows : 2);
+        if (BeiConfig.usePages()) {
+            stepPage(deltaY < 0 ? 1 : -1);
+        } else {
+            scroll -= (int) Math.signum(deltaY) * (Minecraft.getInstance().hasShiftDown() ? rows : 2);
+            scroll = Math.max(0, Math.min(scroll, Math.max(0, lastTotalRows - rows)));
+        }
         return true;
+    }
+
+    private static void stepPage(int delta) {
+        if (totalPages > 1) {
+            page = Math.max(0, Math.min(page + delta, totalPages - 1));
+        }
     }
 
     public static boolean keyPressed(AbstractContainerScreen<?> screen, KeyEvent event) {
@@ -676,8 +798,44 @@ public final class BrowserPanel {
             box.keyPressed(event);
             return true;
         }
-        if (shown && event.key() == GLFW.GLFW_KEY_SLASH) {
+        if (ClientInit.matches(ClientInit.TOGGLE_BROWSER, event)) {
+            BeiConfig.setShowBrowser(!BeiConfig.showBrowser());
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.TOGGLE_CHEAT, event)) {
+            Cheats.toggle();
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.TOGGLE_EDIT, event)) {
+            EditMode.toggle();
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.TOGGLE_CHEAT, event)) {
+            Cheats.toggle();
+            return true;
+        }
+        if (ClientInit.matches(ClientInit.TOGGLE_EDIT, event)) {
+            EditMode.toggle();
+            return true;
+        }
+        if (shown && ClientInit.matches(ClientInit.FOCUS_SEARCH, event)) {
             box.setFocused(true);
+            return true;
+        }
+        if (shown && ClientInit.matches(ClientInit.PREV_PAGE, event)) {
+            if (BeiConfig.usePages()) {
+                stepPage(-1);
+            } else {
+                scroll = Math.max(0, scroll - rows);
+            }
+            return true;
+        }
+        if (shown && ClientInit.matches(ClientInit.NEXT_PAGE, event)) {
+            if (BeiConfig.usePages()) {
+                stepPage(1);
+            } else {
+                scroll = Math.min(Math.max(0, lastTotalRows - rows), scroll + rows);
+            }
             return true;
         }
         Minecraft game = Minecraft.getInstance();
@@ -686,19 +844,19 @@ public final class BrowserPanel {
         if (stack == null) {
             return false;
         }
-        if (event.key() == GLFW.GLFW_KEY_A) {
+        if (ClientInit.matches(ClientInit.BOOKMARK, event)) {
             Bookmarks.toggle(Bookmarks.keyOf(stack));
             return true;
         }
-        if (ClientInit.SHOW_RECIPES.matches(event)) {
+        if (ClientInit.matches(ClientInit.SHOW_RECIPES, event)) {
             RecipePopup.open(stack, false);
             return true;
         }
-        if (ClientInit.SHOW_USES.matches(event)) {
+        if (ClientInit.matches(ClientInit.SHOW_USES, event)) {
             RecipePopup.open(stack, true);
             return true;
         }
-        if (ClientInit.SET_PROJECT.matches(event)) {
+        if (ClientInit.matches(ClientInit.SET_PROJECT, event)) {
             RecipePopup.toggleProject(stack.getItem());
             return true;
         }

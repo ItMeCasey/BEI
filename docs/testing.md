@@ -1,5 +1,25 @@
 # Testing
 
+## 2026-12-19: Fabric builds (all 6 versions, unreleased)
+
+- **Build & unit tests (`build apiJar test --no-daemon`, 402/402 passed, 0 failed, 0 skipped)**:
+  - Fabric `26.4`: 58 tests passed (JEI + REI bridges)
+  - Fabric `26.3`: 58 tests passed (JEI + REI bridges; rebuilt with `FluidArt` water-tint fix)
+  - Fabric `26.2`: 54 tests passed (JEI + REI bridges)
+  - Fabric `26.1.2`: 54 tests passed (JEI + REI bridges)
+  - Fabric `1.21.1`: 123 tests passed (JEI + REI + EMI bridges, including `ReiBridgeTest` and `EmiBridgeTest`)
+  - Fabric `1.20.1`: 55 tests passed (JEI + REI + EMI bridges, including `ReiBridgeTest` and `EmiBridgeTest`; JDK 17; `ReiBridgeTest` initializes a `CLIENT` `FabricLauncherBase` mock for Architectury's `EnvExecutor`)
+- **Live isolated client checks (`launch-isolated.ps1`)**:
+  - Fabric `26.3`: full `BEI_SCREENS=1` quickplay run (`tipworld`), 22 screenshots saved, `BEI-SCR done`, zero BEI/mixin/bridge errors. Caught grey water tint in `bei_scr_bookmarks_left.png`, fixed in `FluidArt.java` and rebuilt.
+  - Fabric `1.21.1`: clean boot on JDK 21 (`Barely Enough Items loaded (Fabric 1.21.1)`), sound engine and atlases initialized, zero errors, zero self-conflict warnings, zero mixin errors.
+- **`modci.py collect` & jar audit**:
+  - `modci.py collect` exited `0` (`stripped 0 entries`) on `26.3`, `1.21.1`, and `1.20.1`.
+  - All 6 main jars contain `mezz/jei/api/**` and `me/shedaniel/rei/api/**`; `1.21.1` and `1.20.1` also contain `dev/emi/emi/api/**` plus all 5 `dev/emi/emi/api/stack/*` classes.
+  - Zero `dev/architectury/**` and zero `ShotTour` across all 6 main jars.
+  - `1.21.1` (127 intermediary classes) and `1.20.1` (120 intermediary classes + verified `bei-fabric-1.20.1-refmap.json`) are properly remapped to intermediary.
+  - All 6 `-api.jar`s contain only `com/itmecasey/bei/api/**` + `META-INF/MANIFEST.MF` (23 entries, 0 extra).
+- Not run: live client checks on `26.4`, `26.2`, `26.1.2`, and `1.20.1`, or dedicated server joins on Fabric.
+
 ## 2026.12.3: NeoForge and Forge 26.4 (new builds)
 
 - Unit tests (`gradlew test`, 49 tests) and compile pass on NeoForge 26.4 and Forge 26.4. `build apiJar` succeeds on both, and `publish_maven.py --dry-run` lists `bei-api:26.4-forge-2026.12.3` and `26.4-neoforge-2026.12.3` (22 classes each).

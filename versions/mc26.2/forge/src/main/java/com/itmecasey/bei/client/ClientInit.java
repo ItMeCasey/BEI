@@ -32,12 +32,55 @@ public final class ClientInit {
     public static final KeyMapping SHOW_USES = key("show_uses", GLFW.GLFW_KEY_U, KeyConflictContext.UNIVERSAL);
     /** On a hovered item: make it the Master Project (again to clear). */
     public static final KeyMapping SET_PROJECT = key("set_project", GLFW.GLFW_KEY_P, KeyConflictContext.UNIVERSAL);
+    /** On a hovered item: add or remove it from bookmarks. */
+    public static final KeyMapping BOOKMARK = key("bookmark", GLFW.GLFW_KEY_A, KeyConflictContext.GUI);
+    /** Focus the browser search bar. */
+    public static final KeyMapping FOCUS_SEARCH = key("focus_search", GLFW.GLFW_KEY_SLASH, KeyConflictContext.GUI);
+    /** Go back in recipe popup history. */
+    public static final KeyMapping RECIPE_BACK = key("recipe_back", GLFW.GLFW_KEY_BACKSPACE, KeyConflictContext.GUI);
+    /** Go forward in recipe popup history. */
+    public static final KeyMapping RECIPE_FORWARD = key("recipe_forward", GLFW.GLFW_KEY_RIGHT, KeyConflictContext.GUI);
+    /** Show or hide the item browser panel. */
+    public static final KeyMapping TOGGLE_BROWSER = key("toggle_browser", KeyModifier.CONTROL, GLFW.GLFW_KEY_O, KeyConflictContext.GUI);
+    /** Previous page (or scroll up a page). */
+    public static final KeyMapping PREV_PAGE = key("prev_page", GLFW.GLFW_KEY_PAGE_UP, KeyConflictContext.GUI);
+    /** Next page (or scroll down a page). */
+    public static final KeyMapping NEXT_PAGE = key("next_page", GLFW.GLFW_KEY_PAGE_DOWN, KeyConflictContext.GUI);
+    /** Toggle cheat mode (unbound by default). */
+    public static final KeyMapping TOGGLE_CHEAT = unboundKey("toggle_cheat", KeyConflictContext.GUI);
+    /** Toggle edit mode (unbound by default). */
+    public static final KeyMapping TOGGLE_EDIT = unboundKey("toggle_edit", KeyConflictContext.GUI);
 
     private ClientInit() {
     }
 
     private static KeyMapping key(String name, int code, KeyConflictContext context) {
-        return new KeyMapping("key.bei." + name, context, KeyModifier.NONE, InputConstants.Type.KEYSYM, code, CATEGORY, 0);
+        return key(name, KeyModifier.NONE, code, context);
+    }
+
+    private static KeyMapping key(String name, KeyModifier modifier, int code, KeyConflictContext context) {
+        return new KeyMapping("key.bei." + name, context, modifier, InputConstants.Type.KEYSYM, code, CATEGORY, 0);
+    }
+
+    private static KeyMapping unboundKey(String name, KeyConflictContext context) {
+        return new KeyMapping("key.bei." + name, context, KeyModifier.NONE, InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY, 0);
+    }
+
+    /** True when the key mapping is bound and matches the key event with the exact modifier state. */
+    public static boolean matches(KeyMapping mapping, net.minecraft.client.input.KeyEvent event) {
+        if (mapping.isUnbound() || !mapping.matches(event)) {
+            return false;
+        }
+        int mods = event.modifiers();
+        boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+        boolean shift = (mods & GLFW.GLFW_MOD_SHIFT) != 0;
+        boolean alt = (mods & GLFW.GLFW_MOD_ALT) != 0;
+        return switch (mapping.getKeyModifier()) {
+            case CONTROL -> ctrl;
+            case SHIFT -> shift;
+            case ALT -> alt;
+            default -> !ctrl && !alt;
+        };
     }
 
     @SubscribeEvent
@@ -47,6 +90,15 @@ public final class ClientInit {
         event.register(SHOW_RECIPES);
         event.register(SHOW_USES);
         event.register(SET_PROJECT);
+        event.register(BOOKMARK);
+        event.register(FOCUS_SEARCH);
+        event.register(RECIPE_BACK);
+        event.register(RECIPE_FORWARD);
+        event.register(TOGGLE_BROWSER);
+        event.register(PREV_PAGE);
+        event.register(NEXT_PAGE);
+        event.register(TOGGLE_CHEAT);
+        event.register(TOGGLE_EDIT);
     }
 
     @SubscribeEvent

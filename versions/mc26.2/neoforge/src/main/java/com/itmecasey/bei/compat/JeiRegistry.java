@@ -1008,6 +1008,7 @@ final class JeiRegistry {
         String field = switch (jeiName) {
             case "getShowRecipe" -> "SHOW_RECIPES";
             case "getShowUses" -> "SHOW_USES";
+            case "getBookmark" -> "BOOKMARK";
             default -> null;
         };
         if (field == null) {

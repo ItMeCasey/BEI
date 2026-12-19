@@ -128,5 +128,9 @@ public final class Draw {
         public void scale(float x, float y) {
             graphics.pose().scale(x, y, 1);
         }
+
+        public void rotate(float radians) {
+            graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotation(radians));
+        }
     }
 }

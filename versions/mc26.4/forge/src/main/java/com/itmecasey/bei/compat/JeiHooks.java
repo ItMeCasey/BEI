@@ -53,6 +53,11 @@ public final class JeiHooks {
         return (Integer) call("extraRight", new Class<?>[] {Object.class, int.class}, new Object[] {screen, guiRight}, guiRight);
     }
 
+    /** Where the left-side bookmarks panel must stop on this screen: pushed left by areas a JEI plugin keeps clear. */
+    public static int extraLeft(Object screen, int guiLeft) {
+        return (Integer) call("extraLeft", new Class<?>[] {Object.class, int.class}, new Object[] {screen, guiLeft}, guiLeft);
+    }
+
     /** A click on a machine screen that lands on a plugin's recipe click area opens that category's recipes. */
     public static boolean clickAreas(Object screen, int guiLeft, int guiTop, double mouseX, double mouseY) {
         return (Boolean) call("clickAreas", new Class<?>[] {Object.class, int.class, int.class, double.class, double.class},

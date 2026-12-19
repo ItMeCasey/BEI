@@ -1,0 +1,170 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'net.fabricmc.fabric-loom' version '1.17.21'
+}
+
+version = mod_version
+
+base {
+    archivesName = 'bei-fabric-26.3'
+}
+group = mod_group_id
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    maven { name = 'BlameJared'; url = 'https://maven.blamejared.com/' }
+    maven { name = 'Shedaniel'; url = 'https://maven.shedaniel.me/' }
+    maven { name = 'Cursemaven'; url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
+    mavenCentral()
+}
+
+configurations {
+    jeiApiEmbed
+    reiApiEmbed
+}
+
+boolean jeiBridge = (findProperty('bei_jei_bridge') ?: 'false').toString().toBoolean()
+boolean reiBridge = (findProperty('bei_rei_bridge') ?: 'false').toString().toBoolean()
+
+if (!jeiBridge) {
+    sourceSets.main.java.exclude 'com/itmecasey/bei/compat/JeiBridge.java'
+    sourceSets.main.resources.exclude 'META-INF/LICENSE_jei.txt'
+}
+if (!reiBridge) {
+    sourceSets.main.java.exclude 'com/itmecasey/bei/compat/ReiBridge.java', 'com/itmecasey/bei/compat/ReiWidgets.java', 'me/shedaniel/rei/impl/ClientInternals.java'
+    sourceSets.main.resources.exclude 'META-INF/LICENSE_rei.txt'
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+
+    if (jeiBridge) {
+        compileOnly "mezz.jei:jei-26.3-common-api:${jei_api_version}"
+        compileOnly "mezz.jei:jei-26.3-fabric-api:${jei_api_version}"
+        jeiApiEmbed "mezz.jei:jei-26.3-common-api:${jei_api_version}"
+        jeiApiEmbed "mezz.jei:jei-26.3-fabric-api:${jei_api_version}"
+    }
+    if (reiBridge) {
+        compileOnly "me.shedaniel:RoughlyEnoughItems-fabric:${rei_api_version}"
+        compileOnly "curse.maven:architectury-api-419699:9800578"
+        implementation "me.shedaniel.cloth:basic-math:0.6.1"
+        include "me.shedaniel.cloth:basic-math:0.6.1"
+        reiApiEmbed "me.shedaniel:RoughlyEnoughItems-fabric:${rei_api_version}"
+    }
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+var extractJeiApi = tasks.register('extractJeiApi', Sync) {
+    from({ configurations.jeiApiEmbed.collect { zipTree(it) } }) {
+        include 'mezz/jei/api/**'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into layout.buildDirectory.dir('generated/jeiApi')
+}
+
+var extractReiApi = tasks.register('extractReiApi', Sync) {
+    from({ configurations.reiApiEmbed.collect { zipTree(it) } }) {
+        include 'me/shedaniel/rei/api/**'
+        include 'me/shedaniel/rei/impl/Internals*.class'
+        include 'me/shedaniel/rei/impl/common/InternalLogger.class'
+        include 'me/shedaniel/rei/impl/common/plugins/PluginReloadContext*.class'
+        include 'me/shedaniel/rei/impl/display/DisplaySpec.class'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    into layout.buildDirectory.dir('generated/reiApi')
+}
+
+if (jeiBridge) {
+    sourceSets.main.output.dir(extractJeiApi)
+    sourceSets.test.compileClasspath += files(extractJeiApi)
+    sourceSets.test.runtimeClasspath += files(extractJeiApi)
+}
+if (reiBridge) {
+    sourceSets.main.output.dir(extractReiApi)
+    sourceSets.test.compileClasspath += files(extractReiApi)
+    sourceSets.test.runtimeClasspath += files(extractReiApi)
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+loom {
+    runs {
+        client {
+            client()
+            vmArg '-Dbei.examples=true'
+            if (findProperty('bei_quickplay')) {
+                programArg '--quickPlaySingleplayer'
+                programArg findProperty('bei_quickplay').toString()
+            }
+        }
+        server {
+            server()
+            vmArg '-Dbei.examples=true'
+            programArg '--nogui'
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+}
+
+processResources {
+    var provides = []
+    var conflicts = [:]
+    if (jeiBridge) {
+        provides.add('jei')
+        conflicts['jei'] = '*'
+    }
+    if (reiBridge) {
+        provides.add('roughlyenoughitems')
+        conflicts['roughlyenoughitems'] = '*'
+    }
+    var providesJson = provides.collect { "\"${it}\"" }.join(', ')
+    var conflictsJson = conflicts.collect { k, v -> "\"${k}\": \"${v}\"" }.join(', ')
+    var replaceProperties = [
+            mod_id           : mod_id,
+            mod_name         : mod_name,
+            mod_license      : mod_license,
+            mod_version      : mod_version,
+            mod_authors      : mod_authors,
+            mod_description  : mod_description,
+            minecraft_version: minecraft_version,
+            loader_version   : loader_version,
+            provides_json    : providesJson,
+            conflicts_json   : conflictsJson,
+    ]
+    inputs.properties replaceProperties
+    filesMatching('fabric.mod.json') {
+        expand replaceProperties
+        filter { String line ->
+            if (line.contains('"provides": []')) {
+                return "  \"provides\": [${providesJson}],"
+            }
+            if (line.contains('"conflicts": {}')) {
+                return "  \"conflicts\": {${conflictsJson}},"
+            }
+            return line
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('apiJar', Jar) {
+    archiveClassifier = 'api'
+    from(sourceSets.main.output) {
+        include 'com/itmecasey/bei/api/**'
+    }
+}

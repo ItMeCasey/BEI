@@ -31,7 +31,7 @@ public final class FluidIndex {
 
     /** One fluid as a browser entry; the id is the fluid's registry id, the mod its namespace. Free of game types so a test can run it. */
     public static ItemEntry entry(String id, String name, Item bucket, ItemStack stack, Set<String> tags) {
-        ItemEntry made = new ItemEntry(bucket, stack, id, id.substring(0, Math.max(0, id.indexOf(':'))), name.toLowerCase(Locale.ROOT), tags, true);
+        ItemEntry made = new ItemEntry(bucket, stack, id, id.substring(0, Math.max(0, id.indexOf(':'))), name.toLowerCase(Locale.ROOT), tags, true, true);
         made.tooltipLower = "";
         return made;
     }

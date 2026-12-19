@@ -95,9 +95,15 @@ public final class ScreenHooks {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?>)) {
             return;
         }
-        if (popupOpen()) {
-            RecipePopup.mouseScrolled(event.getDeltaY());
+        if (SettingsPopup.isOpen()) { SettingsPopup.mouseScrolled(event.getDeltaY()); event.setCanceled(true); return; }
+        if (RecipePopup.isOpen()) {
+            if (RecipePopup.coversMouse()) {
+                RecipePopup.mouseScrolled(event.getDeltaY());
+            } else {
+                BrowserPanel.mouseScrolled(event.getMouseX(), event.getMouseY(), event.getDeltaY());
+            }
             event.setCanceled(true);
+            return;
         } else if (BrowserPanel.mouseScrolled(event.getMouseX(), event.getMouseY(), event.getDeltaY())) {
             event.setCanceled(true);
         }
@@ -113,8 +119,14 @@ public final class ScreenHooks {
         if (SettingsPopup.isOpen()) {
             handled = SettingsPopup.keyPressed(info);
         } else if (RecipePopup.isOpen()) {
-            handled = BrowserPanel.searchFocused() && info.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
-                    ? BrowserPanel.keyPressed(screen, info) : RecipePopup.keyPressed(info, Ui.mouseX(), Ui.mouseY());
+            if (BrowserPanel.searchFocused() && info.key() != org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+                handled = BrowserPanel.keyPressed(screen, info);
+            } else {
+                handled = RecipePopup.keyPressed(info, Ui.mouseX(), Ui.mouseY());
+                if (!handled && !RecipePopup.coversMouse()) {
+                    handled = BrowserPanel.keyPressed(screen, info);
+                }
+            }
         } else if (Cheats.holding() && info.key() == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
             Cheats.clearHeld();
             handled = true;

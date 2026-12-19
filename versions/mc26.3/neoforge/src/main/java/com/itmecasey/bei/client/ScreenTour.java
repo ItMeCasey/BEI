@@ -154,19 +154,15 @@ final class ScreenTour {
         });
         then(30, () -> logBuckets("after holding an empty bucket and placing it"));
 
-        // The fluid list.
+        // Fluids are inline in the unified list.
         then(2, () -> {
             Cheats.toggle();
-            BrowserPanel.showFluids(true);
-            BrowserPanel.search("");
+            BrowserPanel.search("water");
             Bei.LOGGER.info("BEI-SCR fluids listed: {}", com.itmecasey.bei.index.FluidIndex.entries().stream().map(e -> e.id + "=" + e.nameLower).toList());
         });
-        shoot("fluids_list", 30);
-        then(2, () -> BrowserPanel.search("water"));
         shoot("fluids_water", SETTLE);
         then(2, () -> BrowserPanel.search("lava"));
         shoot("fluids_lava", SETTLE);
-        then(2, () -> BrowserPanel.showFluids(false));
     }
 
     /**
@@ -235,12 +231,44 @@ final class ScreenTour {
             BeiConfig.setTheme("bei:dark");
             BeiConfig.setItemVariants(true);
             BeiConfig.setShowBrowser(true);
+            BeiConfig.setUsePages(false);
+            BeiConfig.setListOpacity(0.95);
+            BeiConfig.setViewerOpacity(0.95);
             BeiConfig.setWindowPos("recipe", -1, -1);
             BeiConfig.setWindowPos("settings", -1, -1);
             game.gui.setScreen(new InventoryScreen(game.player));
         });
         shoot("browser", 90);
-        then(2, () -> BrowserPanel.search("iron -nugget"));
+        then(2, () -> {
+            ViewerFacade.setBookmarked(Items.DIAMOND.getDefaultInstance(), true);
+            ViewerFacade.setBookmarked(Items.IRON_INGOT.getDefaultInstance(), true);
+            ViewerFacade.setBookmarked(com.itmecasey.bei.api.FluidStacks.of(net.minecraft.world.level.material.Fluids.WATER, 0), true);
+            BrowserPanel.search("water");
+        });
+        shoot("bookmarks_left", SETTLE);
+        then(2, () -> {
+            BeiConfig.setUsePages(true);
+            BrowserPanel.onNavigationModeChanged(true);
+            BookmarkPanel.onNavigationModeChanged(true);
+            BrowserPanel.search("");
+        });
+        shoot("pages_list", SETTLE);
+        then(2, () -> RecipePopup.open(Items.STICK, true));
+        shoot("pages_recipe", SETTLE);
+        then(2, () -> {
+            BeiConfig.setListOpacity(0.0);
+            BeiConfig.setViewerOpacity(0.95);
+        });
+        shoot("transparent_list", SETTLE);
+        then(2, () -> {
+            RecipePopup.close();
+            BeiConfig.setListOpacity(0.95);
+            BeiConfig.setViewerOpacity(0.95);
+            BeiConfig.setUsePages(false);
+            BrowserPanel.onNavigationModeChanged(false);
+            BookmarkPanel.onNavigationModeChanged(false);
+            BrowserPanel.search("iron -nugget");
+        });
         shoot("search", SETTLE);
         then(2, () -> BrowserPanel.search("planks"));
         then(SETTLE, () -> moveMouseToCell(0));
@@ -294,11 +322,19 @@ final class ScreenTour {
         shoot("uses_popup", SETTLE);
         then(2, () -> {
             RecipePopup.close();
+            SettingsPopup.selectTab(0);
             SettingsPopup.toggle();
         });
         shoot("settings", SETTLE);
+        then(2, () -> SettingsPopup.selectTab(1));
+        shoot("settings_look", SETTLE);
+        then(2, () -> SettingsPopup.selectTab(2));
+        shoot("settings_tools", SETTLE);
         then(2, () -> {
             SettingsPopup.close();
+            ViewerFacade.setBookmarked(Items.DIAMOND.getDefaultInstance(), true);
+            ViewerFacade.setBookmarked(Items.IRON_INGOT.getDefaultInstance(), true);
+            ViewerFacade.setBookmarked(com.itmecasey.bei.api.FluidStacks.of(net.minecraft.world.level.material.Fluids.WATER, 0), true);
             BeiConfig.setTheme("bei:light");
             RecipePopup.open(Items.STONE_PICKAXE, false);
         });
