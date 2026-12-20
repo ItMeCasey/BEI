@@ -41,7 +41,6 @@ public final class BrowserPanel {
     private static final int CELL = 18;
     private static final int TRAY_ROW = 24;
     private static final int PAGE_BAR_H = 16;
-    private static final int RAIL_W = 12;
     private static final int EDGE = 4;
     private static final int MAX_COLS = 30;
 
@@ -69,7 +68,6 @@ public final class BrowserPanel {
     private static int panelY;
     private static int panelW;
     private static int panelH;
-    private static int railX;
     private static int pageBarY;
     private static int trayX;
     private static int trayY;
@@ -171,7 +169,7 @@ public final class BrowserPanel {
         boolean usePages = BeiConfig.usePages();
         int pageBarH = usePages ? PAGE_BAR_H : 0;
         int trayRow = trayRowFor();
-        int sideExtra = RAIL_W + (usePages ? 8 : 12);
+        int sideExtra = usePages ? 8 : 12;
 
         int maxFitCols = Math.min(MAX_COLS, Math.max(0, (screen.width - guiRight - 6 - sideExtra) / CELL));
         int maxFitRows = Math.max(1, (screen.height - (2 + pageBarH + trayRow + 2 + 18 + 2)) / CELL);
@@ -193,8 +191,7 @@ public final class BrowserPanel {
 
         panelW = cols * CELL + sideExtra;
         panelX = screen.width - outerX - panelW;
-        railX = panelX + 2;
-        gridX = panelX + RAIL_W + 4;
+        gridX = panelX + 4;
         trayX = gridX;
 
         if (maxedRows) {
@@ -421,8 +418,6 @@ public final class BrowserPanel {
             }
         }
 
-        // Mod chapter rail on the left edge of the grid.
-        String hoveredMod = renderChapterRail(graphics, font, list, start, totalRows, viewStartRow, usePages, mouseX, mouseY);
 
         if (!usePages && totalRows > rows) {
             int barHeight = rows * CELL;
@@ -453,8 +448,6 @@ public final class BrowserPanel {
             // The group tooltip is drawn.
         } else if (hover != null) {
             Ui.tip(graphics, font, hover, mouseX, mouseY);
-        } else if (hoveredMod != null) {
-            Ui.tip(graphics, font, Component.literal(Ui.modDisplayName(hoveredMod)), mouseX, mouseY);
         } else if (trayTip != null) {
             Ui.tip(graphics, font, trayTip, mouseX, mouseY);
         } else if (tipKey != null) {
@@ -465,68 +458,6 @@ public final class BrowserPanel {
         renderGhost(graphics);
     }
 
-    private static @Nullable String renderChapterRail(Draw g, Font font, List<Cell> list, int start,
-                                                      int totalRows, int viewStartRow, boolean usePages, int mouseX, int mouseY) {
-        if (list.isEmpty() || cols < 1 || rows < 1) {
-            return null;
-        }
-        List<String> rowMods;
-        if (usePages) {
-            rowMods = new ArrayList<>(rows);
-            for (int r = 0; r < rows; r++) {
-                int rStart = start + r * cols;
-                if (rStart >= list.size()) {
-                    break;
-                }
-                rowMods.add(ModChapters.rowMod(list, rStart, rStart + cols));
-            }
-        } else {
-            rowMods = new ArrayList<>(totalRows);
-            for (int r = 0; r < totalRows; r++) {
-                int rStart = r * cols;
-                rowMods.add(ModChapters.rowMod(list, rStart, rStart + cols));
-            }
-        }
-        List<ModChapters.Band> bands = ModChapters.bands(rowMods);
-        List<ModChapters.LabelPlacement> placements = ModChapters.layout(bands, viewStartRow, rows, gridY, CELL,
-                mod -> font.width(Ui.modDisplayName(mod)));
-        if (placements.isEmpty()) {
-            return null;
-        }
-        int railBottom = gridY + rows * CELL;
-        boolean inRail = Ui.in(mouseX, mouseY, railX, gridY, RAIL_W, rows * CELL);
-        String hoveredMod = null;
-        g.enableScissor(railX, gridY, railX + RAIL_W, railBottom);
-        for (ModChapters.LabelPlacement p : placements) {
-            boolean over = inRail && mouseY >= p.bandTop() && mouseY < p.bandBottom();
-            if (over) {
-                hoveredMod = p.band().mod();
-            }
-            int segTop = p.bandTop() + 1;
-            int segBottom = p.bandBottom() - 1;
-            if (segBottom > segTop) {
-                g.fill(railX + RAIL_W - 2, segTop, railX + RAIL_W - 1, segBottom, over ? Ui.accent() : Ui.border());
-            }
-            if (p.bandTop() > gridY) {
-                g.fill(railX + 1, p.bandTop(), railX + RAIL_W - 1, p.bandTop() + 1, Ui.border());
-            }
-            if (p.drawText()) {
-                int spanH = p.bandBottom() - p.bandTop();
-                int fullSpanH = p.band().rowCount() * CELL;
-                int maxLabelW = Math.max(18, Math.max(spanH, fullSpanH) - 6);
-                String display = Ui.modDisplayName(p.band().mod());
-                String label = ModChapters.truncate(display, maxLabelW, font::width);
-                int anchorY = ModChapters.stickyAnchor(p.bandTop(), p.bandBottom(), font.width(label));
-                g.pose().pushMatrix();
-                g.pose().translate(railX + 1, anchorY);
-                g.pose().rotate((float) (-Math.PI / 2.0));
-                g.text(font, label, 0, 0, over ? Ui.accent() : Ui.dim(), Ui.shadow());
-                g.pose().popMatrix();
-            }
-        }
-        g.disableScissor();
-        return hoveredMod;
-    }
 
     // ---- what the JEI bridge reads ---------------------------------------------------------------
 

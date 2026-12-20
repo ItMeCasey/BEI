@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.7, all 18 builds (Forge, NeoForge, and Fabric)
+
+- Removed the vertical modname chapter rail tab from the left edge of the item browser (`BrowserPanel`) so the ingredient grid uses the full panel width cleanly (#53).
+
 ## 2026.12.5, all 18 builds (Forge, NeoForge, and Fabric)
 
 Fabric support (`26.4`, `26.3`, `26.2`, `26.1.2`, `1.21.1`, `1.20.1`) plus UI & UX overhaul: cleaner settings, separated transparency, inline fluids, left-side bookmarks, pagination, mod chapter rail, and full keybind control.
