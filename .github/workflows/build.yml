@@ -11,8 +11,8 @@ on:
         default: ''
 jobs:
   ci:
-    uses: ItMeCasey/mod-ci/.github/workflows/build.yml@v2026.12.19
+    uses: ItMeCasey/mod-ci/.github/workflows/build.yml@v2026.12.20
     with:
-      ci_ref: v2026.12.19
+      ci_ref: v2026.12.20
       targets: ${{ inputs.targets || '' }}
     secrets: inherit
