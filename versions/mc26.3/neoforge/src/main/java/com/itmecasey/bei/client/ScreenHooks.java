@@ -3,6 +3,7 @@ package com.itmecasey.bei.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.itmecasey.bei.Bei;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.ScreenEvent;
@@ -38,14 +39,29 @@ public final class ScreenHooks {
         }
     }
 
+    /** The panel is drawn before the screen's own hover text, so tooltips stay on top of it. */
+    @SubscribeEvent
+    public static void onForeground(ScreenEvent.Render.Foreground event) {
+        if (!popupOpen() && event.getScreen() instanceof AbstractContainerScreen<?> screen) {
+            renderPanel(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+        }
+    }
+
+    private static void renderPanel(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
+        int mx = covered ? -1000 : mouseX;
+        int my = covered ? -1000 : mouseY;
+        BrowserPanel.renderInventoryHighlight(graphics, screen);
+        BrowserPanel.render(screen, graphics, mx, my);
+    }
+
     @SubscribeEvent
     public static void onRender(ScreenEvent.Render.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen) {
-            boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
-            int mx = covered ? -1000 : event.getMouseX();
-            int my = covered ? -1000 : event.getMouseY();
-            BrowserPanel.renderInventoryHighlight(event.getGuiGraphics(), screen);
-            BrowserPanel.render(screen, event.getGuiGraphics(), mx, my);
+            // With a popup open the panel stays here, so its own hover text is not hidden under the popup.
+            if (popupOpen()) {
+                renderPanel(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+            }
             RecipePopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
             SettingsPopup.render(event.getGuiGraphics(), screen.width, screen.height, event.getMouseX(), event.getMouseY());
             Cheats.renderHeld(event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
