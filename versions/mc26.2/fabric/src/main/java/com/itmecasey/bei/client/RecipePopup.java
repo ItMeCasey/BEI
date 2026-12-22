@@ -104,6 +104,7 @@ public final class RecipePopup {
     private static int page;
     private static int totalPages = 1;
     private static boolean barDragging;
+    private static boolean alone;
     private static int contentTotal;
     private static int headerH;
     private static int bodyTop;
@@ -172,6 +173,17 @@ public final class RecipePopup {
         page = 0;
     }
 
+    /** Like {@link #open(Item, boolean)} for a screen that wants only the recipe card: the item list and bookmarks stay away until it closes. */
+    public static void openAlone(Item item, boolean uses) {
+        open(item, uses);
+        alone = true;
+    }
+
+    /** Whether the open popup was asked for without the item list. */
+    public static boolean isAlone() {
+        return alone && isOpen();
+    }
+
     public static void open(Item item, boolean uses) {
         SettingsPopup.close();
         HISTORY.push(new Entry(item, uses));
@@ -210,6 +222,7 @@ public final class RecipePopup {
     }
 
     public static void close() {
+        alone = false;
         barDragging = false;
         HISTORY.clear();
         FORWARD.clear();

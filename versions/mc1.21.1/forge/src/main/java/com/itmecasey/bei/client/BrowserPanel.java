@@ -279,6 +279,9 @@ public final class BrowserPanel {
     // ---- drawing --------------------------------------------------------------------------------
 
     public static void render(AbstractContainerScreen<?> screen, Draw graphics, int mouseX, int mouseY) {
+        if (RecipePopup.isAlone()) {
+            return;
+        }
         frameMouseX = mouseX;
         frameMouseY = mouseY;
         Font font = Minecraft.getInstance().font;
@@ -571,6 +574,9 @@ public final class BrowserPanel {
     public static boolean inventoryHighlight() { return inventoryHighlight; }
     public static void setInventoryHighlight(boolean on) { inventoryHighlight = on; }
     public static void renderInventoryHighlight(Draw g, AbstractContainerScreen<?> screen) {
+        if (RecipePopup.isAlone()) {
+            return;
+        }
         if (!inventoryHighlight || query.isBlank()) return;
         java.util.function.Predicate<ItemEntry> filter = Search.parse(query);
         int left = screen.getGuiLeft();
@@ -600,6 +606,9 @@ public final class BrowserPanel {
     // ---- input ----------------------------------------------------------------------------------
 
     public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
+        if (RecipePopup.isAlone()) {
+            return false;
+        }
         double x = event.x();
         double y = event.y();
         if (event.button() == 0 && JeiHooks.clickAreas(screen, screen.getGuiLeft(), screen.getGuiTop(), x, y)) {
@@ -732,6 +741,9 @@ public final class BrowserPanel {
     }
 
     public static boolean mouseScrolled(double mouseX, double mouseY, double deltaY) {
+        if (RecipePopup.isAlone()) {
+            return false;
+        }
         if (BookmarkPanel.mouseScrolled(mouseX, mouseY, deltaY)) {
             return true;
         }
@@ -754,6 +766,9 @@ public final class BrowserPanel {
     }
 
     public static boolean keyPressed(AbstractContainerScreen<?> screen, KeyEvent event) {
+        if (RecipePopup.isAlone()) {
+            return false;
+        }
         if (shown && box.isFocused()) {
             if (event.key() == GLFW.GLFW_KEY_UP) {
                 if (!SEARCH_HISTORY.isEmpty()) {
@@ -842,6 +857,9 @@ public final class BrowserPanel {
     }
 
     public static boolean charTyped(CharacterEvent event) {
+        if (RecipePopup.isAlone()) {
+            return false;
+        }
         if (shown && box.isFocused()) {
             box.charTyped((char) event.codepoint(), 0);
             return true;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.8, all 18 builds
+
+- Other mods can open only the recipe card, without the item list and bookmarks: `RecipePopup.openAlone(item, uses)`. Barely Questing uses it for items in the quest book.
+
 ## 2026.12.7, all 18 builds (Forge, NeoForge, and Fabric)
 
 - Removed the vertical modname chapter rail tab from the left edge of the item browser (`BrowserPanel`) so the ingredient grid uses the full panel width cleanly (#53).
