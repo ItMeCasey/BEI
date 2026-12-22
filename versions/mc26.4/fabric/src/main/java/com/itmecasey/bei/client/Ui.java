@@ -410,7 +410,8 @@ public final class Ui {
 
     /** The slot under the mouse in the open container screen, or null. */
     public static net.minecraft.world.inventory.Slot hoveredSlot(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen) {
-        return ((com.itmecasey.bei.mixin.ContainerScreenAccessor) screen).bei$hoveredSlot();
+        var widget = ((com.itmecasey.bei.mixin.ContainerScreenAccessor) screen).bei$hoveredSlot();
+        return widget == null ? null : widget.slot();
     }
 
     /** An item stack in a slot, or the fluid's texture when the stack stands for a fluid. */

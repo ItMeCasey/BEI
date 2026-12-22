@@ -1,8 +1,9 @@
 # Changelog
 
-## 2026.12.9, NeoForge 26.3
+## 2026.12.9, Minecraft 26.1.2, 26.2, 26.3 and 26.4 (Forge, NeoForge and Fabric)
 
 - Hover text from inventory screens now draws above the item panel instead of under it.
+- Fabric, Minecraft 26.4: the game no longer crashes when starting with BEI.
 
 ## 2026.12.8, all 18 builds
 

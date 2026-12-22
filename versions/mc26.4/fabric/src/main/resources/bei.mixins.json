@@ -5,8 +5,8 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ContainerScreenAccessor",
-    "ContainerScreenMixin",
-    "ScreenMixin"
+    "ScreenMixin",
+    "SlotWidgetMixin"
   ],
   "injectors": {
     "defaultRequire": 1

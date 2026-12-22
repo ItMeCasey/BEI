@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -26,14 +27,21 @@ public final class ScreenHooks {
                 return;
             }
             BrowserPanel.layout(container);
+            // The panel is drawn before the screen's own hover text, so tooltips stay on top of it.
+            ScreenEvents.afterForeground(screen).register((s, graphics) -> {
+                int mouseX = (int) client.mouseHandler.getScaledXPos(client.getWindow());
+                int mouseY = (int) client.mouseHandler.getScaledYPos(client.getWindow());
+                if (!popupOpen()) {
+                    renderPanel(container, graphics, mouseX, mouseY);
+                }
+            });
             ScreenEvents.afterExtract(screen).register((s, graphics) -> {
                 int mouseX = (int) client.mouseHandler.getScaledXPos(client.getWindow());
                 int mouseY = (int) client.mouseHandler.getScaledYPos(client.getWindow());
-                boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
-                int mx = covered ? -1000 : mouseX;
-                int my = covered ? -1000 : mouseY;
-                BrowserPanel.renderInventoryHighlight(graphics, container);
-                BrowserPanel.render(container, graphics, mx, my);
+                // With a popup open the panel stays here, so its own hover text is not hidden under the popup.
+                if (popupOpen()) {
+                    renderPanel(container, graphics, mouseX, mouseY);
+                }
                 RecipePopup.render(graphics, container.width, container.height, mouseX, mouseY);
                 SettingsPopup.render(graphics, container.width, container.height, mouseX, mouseY);
                 Cheats.renderHeld(graphics, mouseX, mouseY);
@@ -44,6 +52,18 @@ public final class ScreenHooks {
             ScreenKeyboardEvents.allowKeyPress(screen).register((s, event) -> !handleKey(container, event));
             ScreenKeyboardEvents.allowCharType(screen).register((s, event) -> !onChar(container, event));
         });
+    }
+
+    private static boolean popupOpen() {
+        return RecipePopup.isOpen() || SettingsPopup.isOpen();
+    }
+
+    private static void renderPanel(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        boolean covered = SettingsPopup.isOpen() || RecipePopup.coversMouse();
+        int mx = covered ? -1000 : mouseX;
+        int my = covered ? -1000 : mouseY;
+        BrowserPanel.renderInventoryHighlight(graphics, screen);
+        BrowserPanel.render(screen, graphics, mx, my);
     }
 
     private static boolean handleClick(AbstractContainerScreen<?> screen, MouseButtonEvent event) {

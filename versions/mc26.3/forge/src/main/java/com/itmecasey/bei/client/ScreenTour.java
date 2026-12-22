@@ -213,7 +213,32 @@ final class ScreenTour {
         }
     }
 
+    /** {@code BEI_SCREENS=hover}: one frame with a slot's long hover text over the item panel. */
+    private static final boolean HOVER_ONLY = "hover".equals(System.getenv("BEI_SCREENS"));
+
+    private static void planHover() {
+        then(0, () -> {
+            server("clear @p", "item replace entity @p hotbar.8 with minecraft:diamond_sword[minecraft:custom_name=\"Hover text over panel\"]");
+            Minecraft game = Minecraft.getInstance();
+            game.options.guiScale().set(2);
+            game.getWindow().setGuiScale(2);
+            BeiConfig.setTheme("bei:dark");
+            BeiConfig.setShowBrowser(true);
+            game.gui.setScreen(new InventoryScreen(game.player));
+        });
+        then(90, () -> BrowserPanel.search(""));
+        then(10, () -> {
+            var window = Minecraft.getInstance().getWindow();
+            moveMouse(window.getGuiScaledWidth() / 2.0 + 72, window.getGuiScaledHeight() / 2.0 + 67);
+        });
+        shoot("hover", SETTLE);
+    }
+
     private static void plan() {
+        if (HOVER_ONLY) {
+            planHover();
+            return;
+        }
         if (VARIANT_GIVE) {
             planVariantGive();
             return;
