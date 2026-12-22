@@ -19,10 +19,14 @@ if (imcUser && imcPass) {
     }
     // Loom and other plugins add Maven Central on their own.
     repositories.configureEach { repo ->
-        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository && repo.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+        if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) return
+        def central = ['repo.maven.apache.org', 'repo1.maven.org']
+        if (repo.url?.host in central) {
             repo.url = 'https://itmecasey.com/maven'
             repo.credentials { username = imcUser; password = imcPass }
         }
+        // Loom's Mojang repository names Central as a second address for jars.
+        if (repo.artifactUrls.any { it.host in central }) repo.artifactUrls = repo.artifactUrls.findAll { !(it.host in central) }
     }
 } else {
     repositories { mavenCentral() }
