@@ -1,10 +1,20 @@
 pluginManagement {
     repositories {
+        // Our Maven first; without its login (an outside contributor) the public servers are used.
+        def imcUser = System.getenv('IMC_MAVEN_USER')
+        def imcPass = System.getenv('IMC_MAVEN_PASSWORD')
+        if (imcUser && imcPass) {
+            maven {
+                name = 'ItMeCasey Maven'
+                url = 'https://itmecasey.com/maven'
+                credentials { username = imcUser; password = imcPass }
+            }
+        }
         maven {
             name = 'Fabric'
             url = 'https://maven.fabricmc.net/'
         }
-        mavenCentral()
+        if (!(imcUser && imcPass)) mavenCentral()
         gradlePluginPortal()
     }
 }

@@ -1,0 +1,29 @@
+// Libraries come from https://itmecasey.com/maven, which mirrors everything these builds use. The login is in the environment
+// (IMC_MAVEN_USER, IMC_MAVEN_PASSWORD); without it, for an outside contributor, Maven Central is used instead.
+def imcUser = System.getenv('IMC_MAVEN_USER')
+def imcPass = System.getenv('IMC_MAVEN_PASSWORD')
+if (imcUser && imcPass) {
+    repositories {
+        maven {
+            name = 'ItMeCasey Maven'
+            url = 'https://itmecasey.com/maven'
+            credentials { username = imcUser; password = imcPass }
+            content {
+                // Game files come from the loaders' and Mojang's servers, which the build tools add themselves.
+                excludeGroupByRegex 'net\\.(minecraft|minecraftforge|neoforged|fabricmc)(\\..*)?'
+                excludeGroup 'cpw.mods'
+                excludeGroup 'com.mojang'
+                excludeVersionByRegex('org.lwjgl', '.*', '.*mojang.*')
+            }
+        }
+    }
+    // Loom and other plugins add Maven Central on their own.
+    repositories.configureEach { repo ->
+        if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository && repo.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            repo.url = 'https://itmecasey.com/maven'
+            repo.credentials { username = imcUser; password = imcPass }
+        }
+    }
+} else {
+    repositories { mavenCentral() }
+}

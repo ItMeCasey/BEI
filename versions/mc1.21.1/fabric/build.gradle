@@ -13,13 +13,14 @@ group = mod_group_id
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+apply from: file('../../../gradle/our-maven.gradle')
+
 repositories {
     maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
     maven { name = 'BlameJared'; url = 'https://maven.blamejared.com/' }
     maven { name = 'Shedaniel'; url = 'https://maven.shedaniel.me/' }
     maven { name = 'TerraformersMC'; url = 'https://maven.terraformersmc.com/releases/' }
     maven { name = 'Cursemaven'; url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
-    mavenCentral()
 }
 
 boolean jeiBridge = (findProperty('bei_jei_bridge') ?: 'false').toString().toBoolean()

@@ -13,12 +13,13 @@ group = mod_group_id
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
+apply from: file('../../../gradle/our-maven.gradle')
+
 repositories {
     maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
     maven { name = 'BlameJared'; url = 'https://maven.blamejared.com/' }
     maven { name = 'Shedaniel'; url = 'https://maven.shedaniel.me/' }
     maven { name = 'Cursemaven'; url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
-    mavenCentral()
 }
 
 configurations {

@@ -13,6 +13,8 @@ base {
 }
 group = mod_group_id
 
+apply from: file('../../../gradle/our-maven.gradle')
+
 repositories {
     maven { url = 'https://maven.blamejared.com' }
 }
