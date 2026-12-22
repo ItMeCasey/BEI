@@ -1,8 +1,11 @@
 # Changelog
 
+## 2026.12.9, NeoForge 26.3
+
+- Hover text from inventory screens now draws above the item panel instead of under it.
+
 ## 2026.12.8, all 18 builds
 
-- NeoForge 26.3: hover text from inventory screens now draws above the item panel instead of under it.
 - Other mods can open only the recipe card, without the item list and bookmarks: `RecipePopup.openAlone(item, uses)`. Barely Questing uses it for items in the quest book.
 
 ## 2026.12.7, all 18 builds (Forge, NeoForge, and Fabric)
