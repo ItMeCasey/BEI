@@ -460,6 +460,14 @@ public final class ReiBridge {
 
     // ---- REI Internals SPI bootstrap ------------------------------------------------------------
 
+    private static boolean onDedicatedServer() {
+        try {
+            return net.fabricmc.loader.api.FabricLoader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER;
+        } catch (RuntimeException | LinkageError e) {
+            return false; // Unit tests run without a Fabric launcher.
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static synchronized void attachInternalsOnce() {
         if (internalsReady) {
@@ -592,6 +600,9 @@ public final class ReiBridge {
         };
         Internals.attachInstance(regSupplier, "registryAccess");
 
+        if (onDedicatedServer()) {
+            return; // The rest is REI's client API, which a server cannot load.
+        }
         ClientInternals.attachInstanceSupplier(ReiWidgets.provider(), "widgetsProvider");
 
         ClientHelper clientHelper = proxy(ClientHelper.class, (self, method, args) -> switch (method.getName()) {

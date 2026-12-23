@@ -325,6 +325,14 @@ public final class ReiBridge {
         }
     }
 
+    private static boolean onDedicatedServer() {
+        try {
+            return net.fabricmc.loader.api.FabricLoader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER;
+        } catch (RuntimeException | LinkageError e) {
+            return false; // Unit tests run without a Fabric launcher.
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static synchronized void attachInternalsOnce() {
         if (internalsReady) return;
@@ -391,6 +399,9 @@ public final class ReiBridge {
             return RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         }, "registryAccess");
 
+        if (onDedicatedServer()) {
+            return; // The rest is REI's client API, which a server cannot load.
+        }
         ClientInternals.attachInstanceSupplier(ReiWidgets.provider(), "widgetsProvider");
         ClientInternals.attachInstanceSupplier(proxy(ClientHelper.class, (self, method, args) -> switch (method.getName()) {
             case "getModFromModId" -> args.length == 1 && args[0] != null ? Ui.modDisplayName(args[0].toString()) : "";

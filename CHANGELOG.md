@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026.12.10, all six Fabric builds
+
+- Fixed: the REI plugin bridge switched itself off after you left a world, until the game was restarted. On Minecraft 1.20.1 and 1.21.1 the same happened to the EMI plugin bridge.
+- Fixed: a dedicated server logged "The REI bridge failed and is switched off" at startup.
+
 ## 2026.12.9, Minecraft 26.1.2, 26.2, 26.3 and 26.4 (Forge, NeoForge and Fabric)
 
 - Hover text from inventory screens now draws above the item panel instead of under it.

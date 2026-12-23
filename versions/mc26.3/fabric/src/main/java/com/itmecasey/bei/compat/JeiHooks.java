@@ -45,7 +45,12 @@ public final class JeiHooks {
                 return fallback;
             }
             try {
-                Method method = cls.getMethod(methodName, types);
+                Method method;
+                try {
+                    method = cls.getMethod(methodName, types);
+                } catch (NoSuchMethodException e) {
+                    return fallback; // This viewer has no such hook; not a failure.
+                }
                 return method.invoke(null, args);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                 failed = true;
