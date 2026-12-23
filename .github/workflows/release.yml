@@ -29,9 +29,9 @@ permissions:
   contents: write
 jobs:
   ci:
-    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@v2026.12.22
+    uses: ItMeCasey/mod-ci/.github/workflows/release.yml@v2026.12.23
     with:
-      ci_ref: v2026.12.22
+      ci_ref: v2026.12.23
       release_type: ${{ inputs.release_type || 'release' }}
       publish: ${{ inputs.publish || false }}
       dry_run: ${{ inputs.dry_run || false }}
