@@ -207,8 +207,16 @@ final class ScreenTour {
         }
     }
 
-    /** {@code BEI_SCREENS=hover}: one frame with a slot's long hover text over the item panel. */
+    /**
+     * {@code BEI_SCREENS=hover}: a slot's long hover text over the item panel, then a slot in the middle of the screen
+     * without the recipe popup, under it, and after it closed.
+     */
     private static final boolean HOVER_ONLY = "hover".equals(System.getenv("BEI_SCREENS"));
+
+    private static void logSlotUnderPopup() {
+        var widget = ((com.itmecasey.bei.mixin.ContainerScreenAccessor) Minecraft.getInstance().gui.screen()).bei$hoveredSlot();
+        Bei.LOGGER.info("BEI-SCR slot under popup: popup={} covers={} slot={}", RecipePopup.isOpen(), RecipePopup.coversMouse(), widget != null);
+    }
 
     private static void planHover() {
         then(0, () -> {
@@ -226,6 +234,17 @@ final class ScreenTour {
             moveMouse(window.getGuiScaledWidth() / 2.0 + 72, window.getGuiScaledHeight() / 2.0 + 67);
         });
         shoot("hover", SETTLE);
+        then(0, () -> {
+            server("item replace entity @p inventory.4 with minecraft:diamond_sword[minecraft:custom_name=\"Slot under the popup\"]");
+            var window = Minecraft.getInstance().getWindow();
+            moveMouse(window.getGuiScaledWidth() / 2.0, window.getGuiScaledHeight() / 2.0 + 9);
+        });
+        shoot("hover_popup_before", SETTLE);
+        then(0, () -> RecipePopup.open(Items.CRAFTING_TABLE, false));
+        then(SETTLE, () -> logSlotUnderPopup());
+        shoot("hover_popup_open", SETTLE);
+        then(0, RecipePopup::close);
+        shoot("hover_popup_after", SETTLE);
     }
 
     private static void plan() {

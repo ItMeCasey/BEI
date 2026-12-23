@@ -3,8 +3,9 @@
 ## 2026.12.9: hover text above the item panel (the twelve 26.x builds)
 
 - Real client on all twelve builds (isolated launcher, `BEI_SCREENS=hover`, `tipworld`): one frame each with an item's hover text overlapping the item panel. The hover text is on top of the panel in every frame. The same run with the old Forge 26.3 code shows it cut off by the panel.
+- Fabric 26.4, same run: a slot in the middle of the screen before, under and after an open recipe popup. Its hover text shows before and after, and is hidden while the popup covers it.
 - Fabric 26.4 crashed at startup before this version (a mixin aimed at a method the game no longer has). It now starts, joins a world and opens the inventory.
-- Not run: the full screen tour, and the hidden slot hover text under an open recipe popup on Fabric 26.4 (its hook moved to the slot widget).
+- Not run: the full screen tour.
 
 ## 2026-12-19: Fabric builds (all 6 versions, unreleased)
 
