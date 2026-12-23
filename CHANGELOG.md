@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.11, all six Fabric builds
+
+- Fixed: recipes from REI plugins were missing when the plugin drew REI's recipe background or used other REI widgets.
+
 ## 2026.12.10, all six Fabric builds
 
 - Fixed: the REI plugin bridge switched itself off after you left a world, until the game was restarted. On Minecraft 1.20.1 and 1.21.1 the same happened to the EMI plugin bridge.

@@ -403,6 +403,11 @@ public final class ReiBridge {
             return; // The rest is REI's client API, which a server cannot load.
         }
         ClientInternals.attachInstanceSupplier(ReiWidgets.provider(), "widgetsProvider");
+        // Widgets ask REI's runtime for things like the dark theme. Without REI, answer with empty defaults.
+        ClientInternals.attachInstanceSupplier(proxy(me.shedaniel.rei.api.common.plugins.PluginManager.class,
+                (self, method, args) -> method.getName().equals("get") && args[0] instanceof Class<?> type && type.isInterface()
+                        ? proxy(type, (s, m, a) -> fallback(m.getReturnType()))
+                        : fallback(method.getReturnType())), "clientPluginManager");
         ClientInternals.attachInstanceSupplier(proxy(ClientHelper.class, (self, method, args) -> switch (method.getName()) {
             case "getModFromModId" -> args.length == 1 && args[0] != null ? Ui.modDisplayName(args[0].toString()) : "";
             case "getFormattedModFromModId" -> Component.literal(args.length == 1 && args[0] != null ? Ui.modDisplayName(args[0].toString()) : "");

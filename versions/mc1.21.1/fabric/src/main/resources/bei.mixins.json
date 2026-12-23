@@ -4,6 +4,7 @@
   "package": "com.itmecasey.bei.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "ReiRecipeBaseMixin",
     "ContainerScreenAccessor",
     "ContainerScreenMixin",
     "KeyboardHandlerMixin",
