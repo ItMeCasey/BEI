@@ -39,6 +39,7 @@ public final class ModJsCompat {
 
     private static volatile List<String> hiddenItems = List.of();
     private static volatile Set<String> hiddenCategories = Set.of();
+    private static volatile Map<String, Set<String>> hiddenRecipes = Map.of();
     private static volatile List<BeiRecipe> info = List.of();
 
     private ModJsCompat() {
@@ -64,6 +65,21 @@ public final class ModJsCompat {
         if (JeiHidden.categoryHidden(recipe.recipeType(), recipe.category() == null ? null : recipe.category().id().toString())) {
             return true;
         }
+        Map<String, Set<String>> hiddenByCat = hiddenRecipes;
+        if (!hiddenByCat.isEmpty() && recipe.id() != null) {
+            String rType = recipe.recipeType();
+            String cId = recipe.category() == null ? null : recipe.category().id().toString();
+            if (rType != null && hiddenByCat.getOrDefault(rType, Set.of()).contains(recipe.id())) {
+                return true;
+            }
+            if (cId != null && hiddenByCat.getOrDefault(cId, Set.of()).contains(recipe.id())) {
+                return true;
+            }
+            if (rType != null && rType.startsWith("minecraft:crafting")
+                    && hiddenByCat.getOrDefault("minecraft:crafting", Set.of()).contains(recipe.id())) {
+                return true;
+            }
+        }
         Set<String> hidden = hiddenCategories;
         if (hidden.isEmpty()) {
             return false;
@@ -86,6 +102,7 @@ public final class ModJsCompat {
             items.addAll(readUnified());
             hiddenItems = List.copyOf(items);
             hiddenCategories = Set.copyOf(readCategories(viewer));
+            hiddenRecipes = readHiddenRecipes(viewer);
             info = readInfo(viewer);
             List<Groups.Group> scripted = readGroups(viewer);
             Groups.setScriptGroups(scripted);
@@ -130,6 +147,18 @@ public final class ModJsCompat {
         }
         Object event = post(group, "hideCategories", "HideCategories");
         return (List<String>) event.getClass().getMethod("ids").invoke(event);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Set<String>> readHiddenRecipes(Object group) throws ReflectiveOperationException {
+        if (!hasHandlers(group, "hideRecipes")) {
+            return Map.of();
+        }
+        Object event = post(group, "hideRecipes", "HideRecipes");
+        Map<String, List<String>> raw = (Map<String, List<String>>) event.getClass().getMethod("byCategory").invoke(event);
+        Map<String, Set<String>> out = new java.util.HashMap<>();
+        raw.forEach((cat, ids) -> out.put(cat, new HashSet<>(ids)));
+        return out;
     }
 
     /** The item groups scripts defined, in script order. */
