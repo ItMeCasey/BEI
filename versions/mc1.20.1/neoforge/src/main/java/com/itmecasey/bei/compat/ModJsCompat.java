@@ -407,9 +407,9 @@ public final class ModJsCompat {
                     final int finalTime = time;
                     CardPainter painter = (graphics, recipe, mx, my) -> {
                         Draw draw = new Draw(graphics);
-                        draw.text("->", 68, 19, 0xFF555555);
+                        draw.text(Minecraft.getInstance().font, "->", 68, 19, 0xFF555555, false);
                         if (finalTime > 0) {
-                            draw.text(finalTime + "t", 64, 31, 0xFF777777);
+                            draw.text(Minecraft.getInstance().font, finalTime + "t", 64, 31, 0xFF777777, false);
                         }
                     };
                     RecipeCategory.Builder catBuilder = RecipeCategory.builder(catId)
