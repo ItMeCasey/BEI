@@ -102,7 +102,9 @@ public final class ModJsCompat {
             hiddenItems = List.copyOf(items);
             hiddenCategories = Set.copyOf(readCategories(viewer));
             hiddenRecipes = readHiddenRecipes(viewer);
-            info = readInfo(viewer);
+            List<BeiRecipe> combined = new ArrayList<>(readInfo(viewer));
+            combined.addAll(readMachineRecipes());
+            info = combined;
             List<Groups.Group> scripted = readGroups(viewer);
             Groups.setScriptGroups(scripted);
             Groups.refresh();
@@ -337,4 +339,93 @@ public final class ModJsCompat {
         }
         return out;
     }
+
+    @SuppressWarnings("unchecked")
+    private static List<BeiRecipe> readMachineRecipes() {
+        List<BeiRecipe> out = new ArrayList<>();
+        try {
+            Class<?> viewerCls = Class.forName("com.itmecasey.modjs.recipe.MachineRecipeViewer");
+            Map<String, List<?>> grouped = (Map<String, List<?>>) viewerCls.getMethod("byType").invoke(null);
+            Method displayNameMethod = viewerCls.getMethod("displayName", String.class);
+            int idx = 0;
+            for (Map.Entry<String, List<?>> entry : grouped.entrySet()) {
+                String typeId = entry.getKey();
+                List<?> recipes = entry.getValue();
+                if (recipes == null || recipes.isEmpty()) {
+                    continue;
+                }
+                Identifier catId = parseId(typeId);
+                if (catId == null) {
+                    continue;
+                }
+                String title = String.valueOf(displayNameMethod.invoke(null, typeId));
+                ItemStack station = new ItemStack(Items.CRAFTING_TABLE);
+                for (Object r : recipes) {
+                    List<?> results = (List<?>) r.getClass().getMethod("results").invoke(r);
+                    if (!results.isEmpty()) {
+                        String outId = String.valueOf(results.get(0).getClass().getMethod("id").invoke(results.get(0)));
+                        List<Item> resolved = resolve(outId);
+                        if (!resolved.isEmpty()) {
+                            station = new ItemStack(resolved.get(0));
+                            break;
+                        }
+                    }
+                }
+                final ItemStack finalStation = station;
+                for (Object r : recipes) {
+                    List<?> rawIns = (List<?>) r.getClass().getMethod("ingredients").invoke(r);
+                    List<?> rawOuts = (List<?>) r.getClass().getMethod("results").invoke(r);
+                    int time = ((Number) r.getClass().getMethod("time").invoke(r)).intValue();
+                    List<List<ItemStack>> inputs = new ArrayList<>();
+                    List<ItemStack> outputs = new ArrayList<>();
+                    CustomRecipe.Builder cb = CustomRecipe.builder();
+                    for (int i = 0; i < rawIns.size() && i < 6; i++) {
+                        Object in = rawIns.get(i);
+                        String token = String.valueOf(in.getClass().getMethod("token").invoke(in));
+                        int qty = Math.max(1, ((Number) in.getClass().getMethod("count").invoke(in)).intValue());
+                        List<ItemStack> stacks = new ArrayList<>();
+                        for (Item item : resolve(token)) {
+                            stacks.add(new ItemStack(item, qty));
+                        }
+                        inputs.add(stacks);
+                        if (!stacks.isEmpty()) {
+                            cb.input(stacks.get(0));
+                        }
+                    }
+                    for (int i = 0; i < rawOuts.size() && i < 6; i++) {
+                        Object res = rawOuts.get(i);
+                        String outId = String.valueOf(res.getClass().getMethod("id").invoke(res));
+                        int qty = Math.max(1, ((Number) res.getClass().getMethod("count").invoke(res)).intValue());
+                        for (Item item : resolve(outId)) {
+                            ItemStack st = new ItemStack(item, qty);
+                            outputs.add(st);
+                            cb.output(st);
+                            break;
+                        }
+                    }
+                    final int finalTime = time;
+                    CardPainter painter = (graphics, recipe, mx, my) -> {
+                        var draw = graphics;
+                        graphics.text(Minecraft.getInstance().font, "->", 68, 19, 0xFF555555, false);
+                        if (finalTime > 0) {
+                            graphics.text(Minecraft.getInstance().font, finalTime + "t", 64, 31, 0xFF777777, false);
+                        }
+                    };
+                    RecipeCategory category = RecipeCategory.builder(catId)
+                            .title(Component.literal(title))
+                            .station(finalStation)
+                            .size(152, 50)
+                            .painter(painter)
+                            .build();
+                    out.add(new BeiRecipe("modjs/machine/" + idx++, typeId, 0, inputs, outputs,
+                            List.of(finalStation), category, cb.build()));
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Bei.LOGGER.debug("ModJS custom machine categories unavailable", e);
+        }
+        return out;
+    }
+
+    private static Identifier parseId(String id) { return Identifier.tryParse(id); }
 }
