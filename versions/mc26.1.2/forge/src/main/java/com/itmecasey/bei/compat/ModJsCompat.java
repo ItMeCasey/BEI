@@ -411,12 +411,18 @@ public final class ModJsCompat {
                             graphics.text(Minecraft.getInstance().font, finalTime + "t", 64, 31, 0xFF777777, false);
                         }
                     };
-                    RecipeCategory category = RecipeCategory.builder(catId)
+                    RecipeCategory.Builder catBuilder = RecipeCategory.builder(catId)
                             .title(Component.literal(title))
                             .station(finalStation)
                             .size(152, 50)
-                            .painter(painter)
-                            .build();
+                            .painter(painter);
+                    for (int i = 0; i < inputs.size() && i < 6; i++) {
+                        catBuilder.input(4 + (i % 3) * 18, 6 + (i / 3) * 18);
+                    }
+                    for (int i = 0; i < outputs.size() && i < 6; i++) {
+                        catBuilder.output(94 + (i % 3) * 18, 6 + (i / 3) * 18);
+                    }
+                    RecipeCategory category = catBuilder.build();
                     out.add(new BeiRecipe("modjs/machine/" + idx++, typeId, 0, inputs, outputs,
                             List.of(finalStation), category, cb.build()));
                 }
