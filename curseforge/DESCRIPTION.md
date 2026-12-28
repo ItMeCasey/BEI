@@ -16,7 +16,7 @@ The item browser sits against the edge of your inventory, recipes open in a slim
 
 ![Compatibility](https://raw.githubusercontent.com/ItMeCasey/BEI/main/branding/banners/h_compat.png)
 
-- ModJS scripts can hide and group items and add information pages
+- ModJS scripts can hide items, recipes and categories, group items, add information pages, and register custom graphical machine recipe categories
 - Datapacks can add themes, group items and hide items
 - A plugin API for mods that add their own recipe types
 

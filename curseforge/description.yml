@@ -18,7 +18,7 @@ sections:
     - **Cheat mode** for creative worlds.'
 - header: compat
   title: Compatibility
-  text: '- ModJS scripts can hide and group items and add information pages
+  text: '- ModJS scripts can hide items, recipes and categories, group items, add information pages, and register custom graphical machine recipe categories
 
     - Datapacks can add themes, group items and hide items
 
