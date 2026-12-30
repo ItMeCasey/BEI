@@ -176,3 +176,10 @@ tasks.register('apiJar', net.fabricmc.loom.task.RemapJarTask) {
     archiveClassifier = 'api'
     addNestedDependencies = false
 }
+
+java {
+    withSourcesJar()
+}
+tasks.matching { it.name == 'sourcesJar' }.configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
